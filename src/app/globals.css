@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+}
+
+/* Focus indicator (accessibility guide) */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #10b981;
+  outline-offset: 2px;
+}
+
+/* Skip link & visually hidden utility (accessibility guide) */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 50;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: #0f172a;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* Responsive table with container queries & sticky headers (responsive-table guide) */
+.gym-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(560px, 75vh);
+  container-type: inline-size;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background: #ffffff;
+}
+
+.gym-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.gym-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 600;
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.gym-table tbody td,
+.gym-table tbody th {
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid #f1f5f9;
+  color: #0f172a;
+  vertical-align: middle;
+}
+
+@container (width < 600px) {
+  .gym-table,
+  .gym-table thead,
+  .gym-table tbody,
+  .gym-table tr,
+  .gym-table th,
+  .gym-table td {
+    display: block;
+  }
+
+  .gym-table thead {
+    display: none;
+  }
+
+  .gym-table tbody tr {
+    margin: 0.75rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    background: #ffffff;
+  }
+
+  .gym-table tbody th {
+    font-weight: 700;
+    background: #f8fafc;
+    border-radius: 0.5rem;
+    margin-bottom: 0.375rem;
+  }
+
+  .gym-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.45rem 0.25rem;
+    border-bottom: 1px dashed #f1f5f9;
+  }
+
+  .gym-table tbody td:last-child {
+    border-bottom: 0;
+  }
+
+  .gym-table tbody td::before {
+    content: attr(data-label) ": ";
+    font-weight: 600;
+    color: #475569;
+  }
+}

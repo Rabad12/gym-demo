@@ -1,0 +1,104 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Dumbbell, LogOut, QrCode, User as UserIcon } from "lucide-react";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { Button } from "./ui/primitives";
+
+export interface NavUserSummary {
+  id: string;
+  fullName: string;
+  role: "MEMBER" | "TRAINER" | "ADMIN";
+}
+
+export function Navbar({ user }: { user: NavUserSummary | null }) {
+  const router = useRouter();
+
+  async function handleLogout() {
+    try {
+      const supabase = createSupabaseBrowserClient();
+      await supabase.auth.signOut();
+    } catch {
+      // Ignore if env not configured during static preview
+    }
+    router.push("/login");
+    router.refresh();
+  }
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
+        <Link
+          href="/"
+          className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-slate-900"
+        >
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
+            <Dumbbell className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <span>Apex Gym</span>
+        </Link>
+
+        <nav aria-label="Utama" className="flex items-center gap-2 sm:gap-4">
+          <Link
+            href="/#paket"
+            className="hidden sm:inline-block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Paket
+          </Link>
+          <Link
+            href="/#trainer"
+            className="hidden sm:inline-block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Trainer
+          </Link>
+
+          {user ? (
+            <>
+              <Link
+                href="/dashboard"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+              >
+                <UserIcon className="h-4 w-4" aria-hidden="true" />
+                <span>Dashboard</span>
+              </Link>
+              {user.role === "ADMIN" && (
+                <Link
+                  href="/admin/check-in"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                >
+                  <QrCode className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">Scanner QR</span>
+                </Link>
+              )}
+              <Button
+                variant="outline"
+                onClick={handleLogout}
+                aria-label="Keluar dari akun"
+                className="min-h-[40px] px-3"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden md:inline">Keluar</span>
+              </Button>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+              >
+                Masuk
+              </Link>
+              <Link
+                href="/register"
+                className="inline-flex min-h-[40px] items-center rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+              >
+                Daftar Member
+              </Link>
+            </>
+          )}
+        </nav>
+      </div>
+    </header>
+  );
+}

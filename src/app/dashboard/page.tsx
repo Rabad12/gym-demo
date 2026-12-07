@@ -1,0 +1,257 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { CalendarCheck, Shield, Wrench } from "lucide-react";
+import { Navbar } from "@/components/Navbar";
+import { DynamicQrCard } from "@/components/dashboard/DynamicQrCard";
+import { MembershipSection } from "@/components/dashboard/MembershipSection";
+import { TrainerBookingSection } from "@/components/dashboard/TrainerBookingSection";
+import { Badge, Card } from "@/components/ui/primitives";
+import { ResponsiveTable } from "@/components/ui/responsive-table";
+import { getCurrentUser } from "@/lib/auth";
+import { isMembershipCurrentlyActive } from "@/lib/membership";
+import { prisma } from "@/lib/prisma";
+import { formatJakartaDateTime } from "@/lib/timezone";
+
+export const dynamic = "force-dynamic";
+
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ plan?: string; trainer?: string }>;
+}) {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/login");
+  }
+
+  const resolvedSearch = await searchParams;
+  const now = new Date();
+
+  const [plans, memberships, trainers, bookings, attendances] =
+    await Promise.all([
+      prisma.membershipPlan.findMany({
+        where: { isActive: true },
+        orderBy: { price: "asc" },
+      }),
+      prisma.userMembership.findMany({
+        where: { userId: user.id },
+        include: {
+          plan: true,
+          payments: { orderBy: { createdAt: "desc" }, take: 1 },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.trainerProfile.findMany({
+        where: { isAvailable: true, user: { deletedAt: null } },
+        include: { user: { select: { fullName: true } } },
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.trainerBooking.findMany({
+        where: { memberId: user.id },
+        include: {
+          trainer: { include: { user: { select: { fullName: true } } } },
+          payments: { orderBy: { createdAt: "desc" }, take: 1 },
+        },
+        orderBy: { sessionStart: "desc" },
+        take: 20,
+      }),
+      prisma.attendance.findMany({
+        where: { userId: user.id },
+        include: { membership: { include: { plan: true } } },
+        orderBy: { checkInTime: "desc" },
+        take: 15,
+      }),
+    ]);
+
+  const activeMembership = memberships.find((m) =>
+    isMembershipCurrentlyActive(m, now)
+  );
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Navbar
+        user={{ id: user.id, fullName: user.fullName, role: user.role }}
+      />
+
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 space-y-8"
+      >
+        {/* Header & Role Quick Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
+              Halo, {user.fullName}
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Role akun: <Badge tone="sky">{user.role}</Badge>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {(user.role === "TRAINER" || user.role === "ADMIN") && (
+              <Link
+                href="/trainer"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+              >
+                <CalendarCheck className="h-4 w-4" aria-hidden="true" />
+                Workspace Trainer
+              </Link>
+            )}
+            {user.role === "ADMIN" && (
+              <>
+                <Link
+                  href="/admin"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+                >
+                  <Wrench className="h-4 w-4" aria-hidden="true" />
+                  Panel Admin
+                </Link>
+                <Link
+                  href="/admin/check-in"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                >
+                  <Shield className="h-4 w-4" aria-hidden="true" />
+                  Scanner Check-in
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Top Summary Grid */}
+        <div className="grid gap-6 lg:grid-cols-3">
+          <DynamicQrCard hasActiveMembership={Boolean(activeMembership)} />
+
+          <div className="lg:col-span-2 space-y-6">
+            <Card>
+              <h2 className="text-lg font-bold text-slate-900">
+                Status Membership Saat Ini
+              </h2>
+              {activeMembership ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-emerald-50 border border-emerald-200 p-4">
+                  <div>
+                    <p className="text-sm font-bold text-emerald-950">
+                      {activeMembership.plan.name}
+                    </p>
+                    <p className="mt-1 text-xs text-emerald-800">
+                      Aktif hingga{" "}
+                      {activeMembership.endDate
+                        ? formatJakartaDateTime(activeMembership.endDate)
+                        : "-"}
+                    </p>
+                  </div>
+                  <Badge tone="emerald">AKTIF</Badge>
+                </div>
+              ) : (
+                <div className="mt-3 rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">
+                  Anda belum memiliki paket membership aktif. Pilih paket di bawah untuk mengaktifkan akses gym dan kartu QR.
+                </div>
+              )}
+            </Card>
+
+            <MembershipSection
+              plans={plans.map((p) => ({
+                id: p.id,
+                name: p.name,
+                description: p.description,
+                price: Number(p.price),
+                durationDays: p.durationDays,
+              }))}
+              memberships={memberships.map((m) => ({
+                id: m.id,
+                planName: m.plan.name,
+                status: m.status,
+                snapshotPrice: Number(m.snapshotPrice),
+                startDate: m.startDate?.toISOString() ?? null,
+                endDate: m.endDate?.toISOString() ?? null,
+                latestPayment: m.payments[0]
+                  ? {
+                      id: m.payments[0].id,
+                      orderId: m.payments[0].orderId,
+                      status: m.payments[0].status,
+                      amount: Number(m.payments[0].amount),
+                    }
+                  : null,
+              }))}
+              preselectedPlanId={resolvedSearch.plan}
+            />
+          </div>
+        </div>
+
+        {/* Trainer Booking Section */}
+        <TrainerBookingSection
+          trainers={trainers.map((t) => ({
+            id: t.id,
+            fullName: t.user.fullName,
+            specialization: t.specialization,
+            hourlyRate: Number(t.hourlyRate),
+          }))}
+          bookings={bookings.map((b) => ({
+            id: b.id,
+            trainerName: b.trainer.user.fullName,
+            sessionStart: b.sessionStart.toISOString(),
+            sessionEnd: b.sessionEnd.toISOString(),
+            status: b.status,
+            holdExpiresAt: b.holdExpiresAt?.toISOString() ?? null,
+            snapshotHourlyRate: Number(b.snapshotHourlyRate),
+            latestOrderId: b.payments[0]?.orderId ?? null,
+          }))}
+          preselectedTrainerId={resolvedSearch.trainer}
+        />
+
+        {/* Attendance History */}
+        <section aria-labelledby="attendance-table-caption">
+          <ResponsiveTable
+            caption="Riwayat Absensi Check-in Terakhir"
+            captionId="attendance-table-caption"
+            emptyMessage="Belum ada riwayat absensi."
+            rows={attendances.map((a) => ({
+              id: a.id,
+              checkInTime: formatJakartaDateTime(a.checkInTime),
+              checkOutTime: a.checkOutTime
+                ? formatJakartaDateTime(a.checkOutTime)
+                : "Belum check-out",
+              planName: a.membership?.plan.name ?? "-",
+              status: a.status,
+              reason: a.denialReason ?? "-",
+            }))}
+            getRowKey={(row) => row.id}
+            columns={[
+              {
+                key: "checkInTime",
+                header: "Waktu Masuk (WIB)",
+                isRowHeader: true,
+                render: (r) => r.checkInTime,
+              },
+              {
+                key: "checkOutTime",
+                header: "Waktu Keluar",
+                render: (r) => r.checkOutTime,
+              },
+              {
+                key: "planName",
+                header: "Paket",
+                render: (r) => r.planName,
+              },
+              {
+                key: "status",
+                header: "Status",
+                render: (r) => (
+                  <Badge tone={r.status === "GRANTED" ? "emerald" : "rose"}>
+                    {r.status}
+                  </Badge>
+                ),
+              },
+              {
+                key: "reason",
+                header: "Keterangan",
+                render: (r) => r.reason,
+              },
+            ]}
+          />
+        </section>
+      </main>
+    </div>
+  );
+}

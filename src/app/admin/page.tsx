@@ -1,0 +1,131 @@
+import { Role } from "@prisma/client";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Navbar } from "@/components/Navbar";
+import { AdminOperations } from "@/components/admin/AdminOperations";
+import { Card } from "@/components/ui/primitives";
+import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { formatRupiah } from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
+
+export default async function AdminPage() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.role !== Role.ADMIN) redirect("/dashboard");
+
+  const now = new Date();
+  const startOfDay = new Date(now);
+  startOfDay.setHours(0, 0, 0, 0);
+
+  const [
+    activeMembersCount,
+    todayCheckInsCount,
+    paidRevenueAgg,
+    confirmedBookingsCount,
+    plans,
+    contents,
+    users,
+  ] = await Promise.all([
+    prisma.userMembership.count({
+      where: { status: "ACTIVE", endDate: { gte: now } },
+    }),
+    prisma.attendance.count({
+      where: { status: "GRANTED", checkInTime: { gte: startOfDay } },
+    }),
+    prisma.payment.aggregate({
+      where: { status: "PAID" },
+      _sum: { amount: true },
+    }),
+    prisma.trainerBooking.count({
+      where: { status: "CONFIRMED" },
+    }),
+    prisma.membershipPlan.findMany({ orderBy: { price: "asc" } }),
+    prisma.landingContent.findMany({ orderBy: { sectionKey: "asc" } }),
+    prisma.user.findMany({
+      where: { deletedAt: null },
+      include: { trainerProfile: true },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    }),
+  ]);
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Navbar
+        user={{ id: user.id, fullName: user.fullName, role: user.role }}
+      />
+      <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 space-y-8">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
+              Panel Operasional Admin
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Ringkasan metrik gym, manajemen paket, konten landing page, dan trainer.
+            </p>
+          </div>
+          <Link
+            href="/admin/check-in"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+          >
+            Buka Scanner QR Check-in
+          </Link>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Card>
+            <p className="text-xs font-semibold text-slate-500">Member Aktif</p>
+            <p className="mt-2 text-2xl font-extrabold text-slate-900">
+              {activeMembersCount}
+            </p>
+          </Card>
+          <Card>
+            <p className="text-xs font-semibold text-slate-500">Check-in Hari Ini</p>
+            <p className="mt-2 text-2xl font-extrabold text-slate-900">
+              {todayCheckInsCount}
+            </p>
+          </Card>
+          <Card>
+            <p className="text-xs font-semibold text-slate-500">Total Pendapatan Lunas</p>
+            <p className="mt-2 text-2xl font-extrabold text-emerald-700">
+              {formatRupiah(Number(paidRevenueAgg._sum.amount ?? 0))}
+            </p>
+          </Card>
+          <Card>
+            <p className="text-xs font-semibold text-slate-500">Booking PT Terkonfirmasi</p>
+            <p className="mt-2 text-2xl font-extrabold text-slate-900">
+              {confirmedBookingsCount}
+            </p>
+          </Card>
+        </div>
+
+        <AdminOperations
+          plans={plans.map((p) => ({
+            id: p.id,
+            name: p.name,
+            description: p.description,
+            price: Number(p.price),
+            durationDays: p.durationDays,
+            isActive: p.isActive,
+          }))}
+          contents={contents.map((c) => ({
+            sectionKey: c.sectionKey,
+            title: c.title,
+            subtitle: c.subtitle,
+            imageUrl: c.imageUrl,
+            isPublished: c.isPublished,
+          }))}
+          users={users.map((u) => ({
+            id: u.id,
+            fullName: u.fullName,
+            email: u.email,
+            role: u.role,
+            hasTrainerProfile: Boolean(u.trainerProfile),
+          }))}
+        />
+      </main>
+    </div>
+  );
+}

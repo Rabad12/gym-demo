@@ -1,0 +1,44 @@
+import { Role } from "@prisma/client";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { handleApiError } from "@/lib/api-response";
+import { requireRole } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+
+const updatePlanSchema = z.object({
+  name: z.string().min(2).max(100).optional(),
+  description: z.string().max(1000).optional().nullable(),
+  price: z.coerce.number().positive().optional(),
+  durationDays: z.coerce.number().int().positive().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export async function PATCH(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    await requireRole([Role.ADMIN]);
+    const { id } = await context.params;
+    const body = updatePlanSchema.parse(await req.json());
+
+    const plan = await prisma.membershipPlan.update({
+      where: { id },
+      data: {
+        ...(body.name !== undefined ? { name: body.name.trim() } : {}),
+        ...(body.description !== undefined
+          ? { description: body.description?.trim() || null }
+          : {}),
+        ...(body.price !== undefined ? { price: body.price } : {}),
+        ...(body.durationDays !== undefined
+          ? { durationDays: body.durationDays }
+          : {}),
+        ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+      },
+    });
+
+    return NextResponse.json({ plan });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
