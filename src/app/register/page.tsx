@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Button, Card, Input, Label } from "@/components/ui/primitives";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { translateAuthError } from "@/lib/auth-errors";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -26,48 +26,35 @@ export default function RegisterPage() {
     setSubmitting(true);
 
     try {
-      const supabase = createSupabaseBrowserClient();
-      const { data, error } = await supabase.auth.signUp({
-        email: email.trim(),
-        password,
-        options: {
-          data: {
-            full_name: fullName.trim(),
-            phone_number: phoneNumber.trim() || null,
-          },
-        },
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          password,
+          phoneNumber: phoneNumber.trim() || null,
+        }),
       });
 
-      if (error) {
-        setStatusMsg({ type: "error", text: error.message });
-        return;
-      }
+      const payload = (await res.json().catch(() => null)) as
+        | { error?: string }
+        | null;
 
-      if (data.session) {
-        await fetch("/api/auth/sync", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            fullName: fullName.trim(),
-            phoneNumber: phoneNumber.trim() || null,
-          }),
+      if (!res.ok) {
+        setStatusMsg({
+          type: "error",
+          text: translateAuthError(payload?.error),
         });
-        router.push("/dashboard");
-        router.refresh();
         return;
       }
 
-      setStatusMsg({
-        type: "success",
-        text: "Pendaftaran berhasil! Silakan cek email Anda untuk konfirmasi sebelum masuk.",
-      });
+      router.push("/dashboard");
+      router.refresh();
     } catch (err) {
       setStatusMsg({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Gagal mendaftar. Periksa konfigurasi Supabase.",
+        text: translateAuthError(err instanceof Error ? err.message : null),
       });
     } finally {
       setSubmitting(false);

@@ -121,9 +121,15 @@ export default async function DashboardPage({
 
         {/* Top Summary Grid */}
         <div className="grid gap-6 lg:grid-cols-3">
-          <DynamicQrCard hasActiveMembership={Boolean(activeMembership)} />
+          {activeMembership && <DynamicQrCard />}
 
-          <div className="lg:col-span-2 space-y-6">
+          <div
+            className={
+              activeMembership
+                ? "lg:col-span-2 space-y-6"
+                : "lg:col-span-3 space-y-6"
+            }
+          >
             <Card>
               <h2 className="text-lg font-bold text-slate-900">
                 Status Membership Saat Ini
@@ -145,7 +151,7 @@ export default async function DashboardPage({
                 </div>
               ) : (
                 <div className="mt-3 rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">
-                  Anda belum memiliki paket membership aktif. Pilih paket di bawah untuk mengaktifkan akses gym dan kartu QR.
+                  Anda belum memiliki paket membership aktif. Pilih paket di bawah untuk mengaktifkan akses gym dan kartu QR absensi.
                 </div>
               )}
             </Card>

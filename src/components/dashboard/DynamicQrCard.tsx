@@ -5,11 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, ShieldCheck } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui/primitives";
 
-export function DynamicQrCard({
-  hasActiveMembership,
-}: {
-  hasActiveMembership: boolean;
-}) {
+export function DynamicQrCard() {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [token, setToken] = useState<string>("");
   const [secondsLeft, setSecondsLeft] = useState<number>(60);
@@ -109,9 +105,7 @@ export function DynamicQrCard({
     <Card className="flex flex-col items-center text-center">
       <div className="flex w-full items-center justify-between gap-2">
         <h2 className="text-lg font-bold text-slate-900">Kartu Absensi QR</h2>
-        <Badge tone={hasActiveMembership ? "emerald" : "amber"}>
-          {hasActiveMembership ? "Aktif" : "Belum Aktif"}
-        </Badge>
+        <Badge tone="emerald">Aktif</Badge>
       </div>
 
       <p className="mt-1 text-xs text-slate-500">

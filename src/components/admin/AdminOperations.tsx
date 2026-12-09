@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
 import { formatRupiah } from "@/lib/utils";
@@ -48,6 +50,13 @@ export function AdminOperations({
   const [planPrice, setPlanPrice] = useState("350000");
   const [planDays, setPlanDays] = useState("30");
   const [planDesc, setPlanDesc] = useState("");
+
+  // Edit paket existing
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPrice, setEditPrice] = useState("");
+  const [editDays, setEditDays] = useState("");
+  const [editDesc, setEditDesc] = useState("");
 
   // Landing CMS state
   const [sectionKey, setSectionKey] = useState(
@@ -98,6 +107,61 @@ export function AdminOperations({
         body: JSON.stringify({ isActive: !plan.isActive }),
       });
       router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startEditPlan(plan: AdminPlanRow) {
+    setEditingId(plan.id);
+    setEditName(plan.name);
+    setEditPrice(String(plan.price));
+    setEditDays(String(plan.durationDays));
+    setEditDesc(plan.description ?? "");
+    setNotice(null);
+  }
+
+  function cancelEditPlan() {
+    setEditingId(null);
+    setEditName("");
+    setEditPrice("");
+    setEditDays("");
+    setEditDesc("");
+    setNotice(null);
+  }
+
+  useEffect(() => {
+    if (!editingId) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") cancelEditPlan();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editingId]);
+
+  async function handleSaveEditPlan(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!editingId) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/memberships/plans/${editingId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: editName.trim(),
+          price: Number(editPrice),
+          durationDays: Number(editDays),
+          description: editDesc.trim() || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Gagal memperbarui paket.");
+      setNotice("Paket membership berhasil diperbarui.");
+      cancelEditPlan();
+      router.refresh();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Error.");
     } finally {
       setBusy(false);
     }
@@ -224,7 +288,7 @@ export function AdminOperations({
             {plans.map((p) => (
               <div
                 key={p.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm"
               >
                 <div>
                   <span className="font-bold text-slate-900">{p.name}</span>{" "}
@@ -235,13 +299,22 @@ export function AdminOperations({
                     {formatRupiah(p.price)} / {p.durationDays} hari
                   </p>
                 </div>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => void handleTogglePlan(p)}
-                >
-                  {p.isActive ? "Nonaktifkan" : "Aktifkan"}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => startEditPlan(p)}
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void handleTogglePlan(p)}
+                  >
+                    {p.isActive ? "Nonaktifkan" : "Aktifkan"}
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
@@ -335,6 +408,101 @@ export function AdminOperations({
           ))}
         </div>
       </Card>
+
+      {editingId &&
+        createPortal(
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
+              onClick={cancelEditPlan}
+              aria-hidden="true"
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-plan-title"
+              className="relative w-full max-w-lg"
+            >
+              <Card className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h3
+                    id="edit-plan-title"
+                    className="text-lg font-bold text-slate-900"
+                  >
+                    Edit Paket Membership
+                  </h3>
+                  <Button
+                    variant="ghost"
+                    onClick={cancelEditPlan}
+                    aria-label="Tutup dialog edit paket"
+                    className="min-h-[40px] px-2.5"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </div>
+
+                <form onSubmit={handleSaveEditPlan} className="space-y-3">
+                  <div>
+                    <Label htmlFor="edit-plan-name">Nama Paket</Label>
+                    <Input
+                      id="edit-plan-name"
+                      required
+                      autoFocus
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label htmlFor="edit-plan-price">Harga (IDR)</Label>
+                      <Input
+                        id="edit-plan-price"
+                        type="number"
+                        required
+                        min={1000}
+                        value={editPrice}
+                        onChange={(e) => setEditPrice(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="edit-plan-days">Durasi (Hari)</Label>
+                      <Input
+                        id="edit-plan-days"
+                        type="number"
+                        required
+                        min={1}
+                        value={editDays}
+                        onChange={(e) => setEditDays(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-plan-desc">Deskripsi</Label>
+                    <Input
+                      id="edit-plan-desc"
+                      value={editDesc}
+                      onChange={(e) => setEditDesc(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <Button type="submit" disabled={busy}>
+                      {busy ? "Menyimpan..." : "Simpan Perubahan"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={cancelEditPlan}
+                    >
+                      Batal
+                    </Button>
+                  </div>
+                </form>
+              </Card>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

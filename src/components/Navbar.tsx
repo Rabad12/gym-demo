@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Dumbbell, LogOut, QrCode, User as UserIcon } from "lucide-react";
+import {
+  CalendarCheck,
+  Dumbbell,
+  LogOut,
+  QrCode,
+  User as UserIcon,
+  Wrench,
+} from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Button } from "./ui/primitives";
 
@@ -55,13 +62,33 @@ export function Navbar({ user }: { user: NavUserSummary | null }) {
 
           {user ? (
             <>
-              <Link
-                href="/dashboard"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-              >
-                <UserIcon className="h-4 w-4" aria-hidden="true" />
-                <span>Dashboard</span>
-              </Link>
+              {user.role === "ADMIN" && (
+                <Link
+                  href="/admin"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                >
+                  <Wrench className="h-4 w-4" aria-hidden="true" />
+                  <span>Panel Admin</span>
+                </Link>
+              )}
+              {user.role === "TRAINER" && (
+                <Link
+                  href="/trainer"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                >
+                  <CalendarCheck className="h-4 w-4" aria-hidden="true" />
+                  <span>Workspace Trainer</span>
+                </Link>
+              )}
+              {user.role !== "ADMIN" && (
+                <Link
+                  href="/dashboard"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+                >
+                  <UserIcon className="h-4 w-4" aria-hidden="true" />
+                  <span>Dashboard</span>
+                </Link>
+              )}
               {user.role === "ADMIN" && (
                 <Link
                   href="/admin/check-in"

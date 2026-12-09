@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Button, Card, Input, Label } from "@/components/ui/primitives";
+import { translateAuthError } from "@/lib/auth-errors";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
@@ -28,18 +29,22 @@ export default function LoginPage() {
       });
 
       if (authError) {
-        setError(authError.message || "Email atau kata sandi tidak cocok.");
+        setError(translateAuthError(authError.message));
         return;
       }
 
       await fetch("/api/auth/sync", { method: "POST" });
-      router.push("/dashboard");
+
+      // Admin langsung masuk ke panel operasional.
+      const me = await fetch("/api/auth/me")
+        .then((r) => (r.ok ? (r.json() as Promise<{ user?: { role?: string } }>) : null))
+        .catch(() => null);
+
+      router.push(me?.user?.role === "ADMIN" ? "/admin" : "/dashboard");
       router.refresh();
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Gagal masuk. Periksa konfigurasi Supabase."
+        translateAuthError(err instanceof Error ? err.message : null)
       );
     } finally {
       setSubmitting(false);
