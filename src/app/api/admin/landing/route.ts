@@ -13,18 +13,6 @@ const landingSchema = z.object({
   isPublished: z.boolean().default(true),
 });
 
-export async function GET() {
-  try {
-    await requireRole([Role.ADMIN]);
-    const contents = await prisma.landingContent.findMany({
-      orderBy: { sectionKey: "asc" },
-    });
-    return NextResponse.json({ contents });
-  } catch (err) {
-    return handleApiError(err);
-  }
-}
-
 export async function PUT(req: Request) {
   try {
     await requireRole([Role.ADMIN]);

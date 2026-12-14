@@ -59,6 +59,23 @@ export async function PUT(req: Request) {
       }
     }
 
+    // "HH:mm" strings compare correctly as text.
+    const overlaps = body.schedules.some((a, i) =>
+      body.schedules.some(
+        (b, j) =>
+          i < j &&
+          a.dayOfWeek === b.dayOfWeek &&
+          a.startTime < b.endTime &&
+          b.startTime < a.endTime
+      )
+    );
+    if (overlaps) {
+      return NextResponse.json(
+        { error: "Ada jam kerja yang tumpang tindih di hari yang sama." },
+        { status: 400 }
+      );
+    }
+
     await prisma.$transaction(async (tx) => {
       await tx.trainerSchedule.deleteMany({ where: { trainerId } });
       if (body.schedules.length > 0) {

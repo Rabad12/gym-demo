@@ -4,10 +4,23 @@ import { requireUser } from "@/lib/auth";
 import { isMembershipCurrentlyActive } from "@/lib/membership";
 import { prisma } from "@/lib/prisma";
 import { signAttendanceQrToken } from "@/lib/qr";
+import { findTodayCheckIn } from "@/lib/attendance";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const user = await requireUser();
+
+    // Already checked in today: no new QR until tomorrow (WIB).
+    const todayCheckIn = await findTodayCheckIn(user.id);
+    if (todayCheckIn) {
+      return NextResponse.json({
+        checkedInAt: todayCheckIn.checkInTime.toISOString(),
+      });
+    }
+    // ?status = cheap poll from the QR card, no token signed.
+    if (new URL(req.url).searchParams.has("status")) {
+      return NextResponse.json({ checkedInAt: null });
+    }
 
     // QR absensi hanya untuk member dengan membership aktif.
     const membership = await prisma.userMembership.findFirst({

@@ -79,3 +79,39 @@ export function minutesToTimeString(totalMinutes: number): string {
   const mins = (totalMinutes % 60).toString().padStart(2, "0");
   return `${hours}:${mins}`;
 }
+
+/** 00:00 WIB of the Jakarta calendar day that contains `now`. */
+export function startOfJakartaDay(now: Date = new Date()): Date {
+  return parseJakartaDateTime(getTodayJakartaDateStr(now), "00:00");
+}
+
+/** Calendar cells for "YYYY-MM", Monday first: null pads, then day numbers 1..N. */
+export function getMonthCells(month: string): (number | null)[] {
+  const [year, mon] = month.split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(year, mon, 0)).getUTCDate();
+  const offset = (getJakartaDayOfWeek(`${month}-01`) + 6) % 7;
+  return [
+    ...Array<null>(offset).fill(null),
+    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+  ];
+}
+
+/** "YYYY-MM" moved by `delta` months. */
+export function shiftMonth(month: string, delta: number): string {
+  const [year, mon] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, mon - 1 + delta, 1)).toISOString().slice(0, 7);
+}
+
+/** The ?bulan param if it is a valid "YYYY-MM" within [min, max], else max. */
+export function pickMonth(
+  param: string | string[] | undefined,
+  min: string,
+  max: string
+): string {
+  return typeof param === "string" &&
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(param) &&
+    param >= min &&
+    param <= max
+    ? param
+    : max;
+}

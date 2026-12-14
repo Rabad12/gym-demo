@@ -60,6 +60,22 @@ export async function PATCH(
       );
     }
 
+    // A paid session needs a refund decision, so only the trainer or an admin may cancel it.
+    if (
+      status === "CANCELLED" &&
+      booking.status === "CONFIRMED" &&
+      !isAdmin &&
+      !isTrainerOwner
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Sesi ini sudah dibayar. Hubungi admin untuk pembatalan dan pengembalian dana.",
+        },
+        { status: 403 }
+      );
+    }
+
     if (status === "CANCELLED" && booking.status === "COMPLETED") {
       return NextResponse.json(
         { error: "Sesi yang sudah selesai tidak dapat dibatalkan." },

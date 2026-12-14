@@ -57,8 +57,9 @@ export async function POST(req: Request) {
       gatewayTransactionId: payload.transaction_id ?? null,
       paymentMethod: payload.payment_type ?? null,
       mappedStatus,
+      // Midtrans sends "YYYY-MM-DD HH:mm:ss" in WIB with no zone.
       paidAt: payload.settlement_time
-        ? new Date(payload.settlement_time)
+        ? new Date(`${payload.settlement_time.replace(" ", "T")}+07:00`)
         : mappedStatus === "PAID"
           ? new Date()
           : null,

@@ -109,7 +109,7 @@ export function TrainerBookingSection({
       }
 
       if (data.checkout?.redirectUrl) {
-        window.open(data.checkout.redirectUrl, "_blank", "noopener,noreferrer");
+        window.location.assign(data.checkout.redirectUrl); // same tab: popups after an await are blocked on mobile
       }
 
       setFeedback({
@@ -357,7 +357,8 @@ export function TrainerBookingSection({
                         Simulasi Lunas
                       </Button>
                     )}
-                  {(b.status === "PENDING_PAYMENT" || b.status === "CONFIRMED") && (
+                  {/* Paid (CONFIRMED) sessions are cancelled by trainer/admin, who handle the refund. */}
+                  {b.status === "PENDING_PAYMENT" && (
                     <Button
                       variant="outline"
                       disabled={submitting}

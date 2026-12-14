@@ -1,9 +1,10 @@
 "use client";
 
 import QRCode from "qrcode";
-import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui/primitives";
+import { formatJakartaTime } from "@/lib/timezone";
 
 export function DynamicQrCard() {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
@@ -12,49 +13,26 @@ export function DynamicQrCard() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
+  const [checkedInAt, setCheckedInAt] = useState<string | null>(null);
 
-  const fetchNewQr = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/qr/token", { cache: "no-store" });
-      const data = (await res.json()) as {
-        token?: string;
-        expiresAt?: string;
-        ttlSeconds?: number;
-        error?: string;
-      };
-
-      if (!res.ok || !data.token) {
-        throw new Error(data.error ?? "Gagal memuat token QR.");
-      }
-
-      const url = await QRCode.toDataURL(data.token, {
-        width: 280,
-        margin: 2,
-        color: { dark: "#0f172a", light: "#ffffff" },
-      });
-
-      setToken(data.token);
-      setQrDataUrl(url);
-      setSecondsLeft(data.ttlSeconds ?? 60);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal membuat QR.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // Bumping this reloads the QR (button and countdown).
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
-    async function loadInitial() {
+    async function load() {
       try {
         const res = await fetch("/api/qr/token", { cache: "no-store" });
         const data = (await res.json()) as {
           token?: string;
           ttlSeconds?: number;
+          checkedInAt?: string | null;
           error?: string;
         };
+        if (res.ok && data.checkedInAt) {
+          if (active) setCheckedInAt(data.checkedInAt);
+          return;
+        }
         if (!res.ok || !data.token) {
           throw new Error(data.error ?? "Gagal memuat token QR.");
         }
@@ -69,30 +47,66 @@ export function DynamicQrCard() {
         setSecondsLeft(data.ttlSeconds ?? 60);
         setError(null);
       } catch (err) {
-        if (!active) return;
-        setError(err instanceof Error ? err.message : "Gagal membuat QR.");
+        if (active) setError(err instanceof Error ? err.message : "Gagal membuat QR.");
       } finally {
         if (active) setLoading(false);
       }
     }
-    void loadInitial();
+    void load();
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshKey]);
 
+  // At 0 the countdown stops until a load succeeds, so a failing load does not loop.
   useEffect(() => {
-    const timer = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          void fetchNewQr();
-          return 60;
-        }
-        return prev - 1;
-      });
+    if (secondsLeft === 0 || checkedInAt) return;
+    const timer = setTimeout(() => {
+      if (secondsLeft === 1) setRefreshKey((k) => k + 1);
+      setSecondsLeft(secondsLeft - 1);
     }, 1000);
+    return () => clearTimeout(timer);
+  }, [secondsLeft, checkedInAt]);
+
+  // The scan happens on the admin's device, so poll to close the QR right after it.
+  useEffect(() => {
+    if (checkedInAt) return;
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch("/api/qr/token?status", { cache: "no-store" });
+        const data = (await res.json()) as { checkedInAt?: string | null };
+        if (res.ok && data.checkedInAt) setCheckedInAt(data.checkedInAt);
+      } catch {
+        // Network blip: the next tick retries.
+      }
+    }, 5000);
     return () => clearInterval(timer);
-  }, [fetchNewQr]);
+  }, [checkedInAt]);
+
+  if (checkedInAt) {
+    return (
+      <Card className="flex flex-col items-center text-center">
+        <div className="flex w-full items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-slate-900">Kartu Absensi QR</h2>
+          <Badge tone="sky">Selesai</Badge>
+        </div>
+        <div
+          role="status"
+          className="mt-5 flex h-64 w-64 flex-col items-center justify-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4"
+        >
+          <CheckCircle2 className="h-14 w-14 text-emerald-600" aria-hidden="true" />
+          <p className="text-base font-bold text-emerald-950">Sudah absen hari ini</p>
+          <p className="text-sm text-emerald-800">
+            Check-in pukul {formatJakartaTime(checkedInAt)} WIB
+          </p>
+        </div>
+        <p className="mt-4 text-xs text-slate-500">
+          QR absensi aktif lagi besok mulai pukul 00:00 WIB.
+        </p>
+      </Card>
+    );
+  }
 
   async function handleCopyToken() {
     if (!token) return;
@@ -147,7 +161,14 @@ export function DynamicQrCard() {
       </div>
 
       <div className="mt-4 flex flex-wrap justify-center gap-2">
-        <Button variant="outline" onClick={() => void fetchNewQr()} disabled={loading}>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setLoading(true);
+            setRefreshKey((k) => k + 1);
+          }}
+          disabled={loading}
+        >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
           Perbarui QR
         </Button>

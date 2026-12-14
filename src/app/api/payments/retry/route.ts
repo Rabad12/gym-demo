@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
-import { midtransAdapter } from "@/lib/payment/midtrans";
+import { createMidtransCheckout } from "@/lib/payment/midtrans";
 import { prisma } from "@/lib/prisma";
 
 const retrySchema = z.object({
@@ -55,20 +55,35 @@ export async function POST(req: Request) {
       itemName = `Sesi PT ${booking.trainer.user.fullName}`;
     }
 
+    // An order whose payment page is still open is reused, so the member can never pay twice.
+    const openPayment = await prisma.payment.findFirst({
+      where: {
+        userId: user.id,
+        status: "UNPAID",
+        expiresAt: { gt: new Date() },
+        checkoutUrl: { not: null },
+        ...(referenceType === "MEMBERSHIP"
+          ? { userMembershipId: referenceId }
+          : { trainerBookingId: referenceId }),
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    if (openPayment) {
+      return NextResponse.json({
+        payment: openPayment,
+        checkout: {
+          gateway: "midtrans",
+          token: null,
+          redirectUrl: openPayment.checkoutUrl,
+          expiresAt: openPayment.expiresAt,
+        },
+      });
+    }
+
     const prefix = referenceType === "MEMBERSHIP" ? "MEM" : "TRB";
     const orderId = `${prefix}-${Date.now()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
-    const checkout = await midtransAdapter.createCheckout({
-      orderId,
-      amount,
-      itemName,
-      customer: {
-        fullName: user.fullName,
-        email: user.email,
-        phoneNumber: user.phoneNumber,
-      },
-    });
-
+    // Save the payment before opening a payment page, so every payment Midtrans takes has a row.
     const payment = await prisma.payment.create({
       data: {
         userId: user.id,
@@ -80,9 +95,36 @@ export async function POST(req: Request) {
         orderId,
         idempotencyKey: crypto.randomUUID(),
         status: "UNPAID",
-        expiresAt: checkout.expiresAt,
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
       },
     });
+
+    let checkout;
+    try {
+      checkout = await createMidtransCheckout({
+        orderId,
+        amount,
+        itemName,
+        customer: {
+          fullName: user.fullName,
+          email: user.email,
+          phoneNumber: user.phoneNumber,
+        },
+      });
+    } catch (gatewayError) {
+      await prisma.payment.update({
+        where: { id: payment.id },
+        data: { status: "FAILED" },
+      });
+      throw gatewayError;
+    }
+
+    if (checkout.redirectUrl) {
+      await prisma.payment.update({
+        where: { id: payment.id },
+        data: { checkoutUrl: checkout.redirectUrl },
+      });
+    }
 
     return NextResponse.json({ payment, checkout }, { status: 201 });
   } catch (err) {

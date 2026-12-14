@@ -45,16 +45,16 @@ export async function getCurrentUser(): Promise<User | null> {
 
   try {
     const supabase = await createSupabaseServerClient();
-    const {
-      data: { user: authUser },
-    } = await supabase.auth.getUser();
+    // getClaims verifies the JWT locally (ES256 keys), saving a round trip to Supabase Auth per request.
+    const { data } = await supabase.auth.getClaims();
+    const claims = data?.claims;
 
-    if (!authUser || !authUser.email) {
+    if (!claims?.sub || !claims.email) {
       return null;
     }
 
     const dbUser = await prisma.user.findUnique({
-      where: { id: authUser.id },
+      where: { id: claims.sub },
     });
 
     if (dbUser) {
@@ -62,17 +62,19 @@ export async function getCurrentUser(): Promise<User | null> {
     }
 
     // Auto-sync user signed in via Supabase Auth if not yet mirrored in public.users.
-    const meta = authUser.user_metadata as
+    const meta = claims.user_metadata as
       | { full_name?: string; phone_number?: string }
       | undefined;
 
     return await syncSupabaseUserToDb({
-      id: authUser.id,
-      email: authUser.email,
+      id: claims.sub,
+      email: claims.email,
       fullName: meta?.full_name,
       phoneNumber: meta?.phone_number ?? null,
     });
-  } catch {
+  } catch (err) {
+    // An outage must not look like "logged out" with no trace.
+    console.error("[auth] getCurrentUser gagal:", err);
     return null;
   }
 }

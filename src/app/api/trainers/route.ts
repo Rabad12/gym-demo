@@ -14,34 +14,25 @@ const upsertTrainerSchema = z.object({
   isAvailable: z.boolean().optional().default(true),
 });
 
-export async function GET() {
-  try {
-    const trainers = await prisma.trainerProfile.findMany({
-      where: {
-        isAvailable: true,
-        user: { deletedAt: null },
-      },
-      include: {
-        user: {
-          select: { id: true, fullName: true, email: true },
-        },
-        schedules: {
-          orderBy: { dayOfWeek: "asc" },
-        },
-      },
-      orderBy: { createdAt: "asc" },
-    });
-
-    return NextResponse.json({ trainers });
-  } catch (err) {
-    return handleApiError(err);
-  }
-}
-
 export async function POST(req: Request) {
   try {
     await requireRole([Role.ADMIN]);
     const body = upsertTrainerSchema.parse(await req.json());
+
+    const target = await prisma.user.findUnique({
+      where: { id: body.userId },
+      select: { role: true },
+    });
+    if (!target) {
+      return NextResponse.json({ error: "User tidak ditemukan." }, { status: 404 });
+    }
+    // Making an admin a trainer would overwrite the ADMIN role and could lock everyone out.
+    if (target.role === Role.ADMIN) {
+      return NextResponse.json(
+        { error: "Akun admin tidak bisa dijadikan trainer." },
+        { status: 400 }
+      );
+    }
 
     const profile = await prisma.$transaction(async (tx) => {
       await tx.user.update({

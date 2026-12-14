@@ -1,11 +1,10 @@
-import { Role } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
 import { validateBookingAgainstSchedule } from "@/lib/booking";
 import { BOOKING_HOLD_MINUTES } from "@/lib/env";
-import { midtransAdapter } from "@/lib/payment/midtrans";
+import { createMidtransCheckout } from "@/lib/payment/midtrans";
 import { prisma } from "@/lib/prisma";
 
 const createBookingSchema = z.object({
@@ -14,65 +13,6 @@ const createBookingSchema = z.object({
   sessionEnd: z.string().datetime(),
   notes: z.string().max(500).optional(),
 });
-
-export async function GET() {
-  try {
-    const user = await requireUser();
-
-    if (user.role === Role.ADMIN) {
-      const bookings = await prisma.trainerBooking.findMany({
-        include: {
-          member: { select: { id: true, fullName: true, email: true } },
-          trainer: {
-            include: { user: { select: { fullName: true } } },
-          },
-          payments: { orderBy: { createdAt: "desc" } },
-        },
-        orderBy: { sessionStart: "desc" },
-        take: 100,
-      });
-      return NextResponse.json({ bookings });
-    }
-
-    if (user.role === Role.TRAINER) {
-      const profile = await prisma.trainerProfile.findUnique({
-        where: { userId: user.id },
-      });
-      const bookings = await prisma.trainerBooking.findMany({
-        where: {
-          OR: [
-            { memberId: user.id },
-            ...(profile ? [{ trainerId: profile.id }] : []),
-          ],
-        },
-        include: {
-          member: { select: { id: true, fullName: true, email: true } },
-          trainer: {
-            include: { user: { select: { fullName: true } } },
-          },
-          payments: { orderBy: { createdAt: "desc" } },
-        },
-        orderBy: { sessionStart: "desc" },
-      });
-      return NextResponse.json({ bookings });
-    }
-
-    const bookings = await prisma.trainerBooking.findMany({
-      where: { memberId: user.id },
-      include: {
-        trainer: {
-          include: { user: { select: { fullName: true } } },
-        },
-        payments: { orderBy: { createdAt: "desc" } },
-      },
-      orderBy: { sessionStart: "desc" },
-    });
-
-    return NextResponse.json({ bookings });
-  } catch (err) {
-    return handleApiError(err);
-  }
-}
 
 export async function POST(req: Request) {
   try {
@@ -169,8 +109,9 @@ export async function POST(req: Request) {
       return { booking: createdBooking, payment: createdPayment };
     });
 
+    let checkout;
     try {
-      const checkout = await midtransAdapter.createCheckout({
+      checkout = await createMidtransCheckout({
         orderId,
         amount,
         itemName: `Sesi PT ${trainer.user.fullName}`,
@@ -180,18 +121,30 @@ export async function POST(req: Request) {
           phoneNumber: member.phoneNumber,
         },
       });
-
-      return NextResponse.json(
-        { booking, payment, checkout },
-        { status: 201 }
-      );
     } catch (gatewayError) {
-      await prisma.trainerBooking.update({
-        where: { id: booking.id },
-        data: { status: "CANCELLED" },
-      });
+      // Same as membership checkout: the hold is released and the order is marked failed.
+      await prisma.$transaction([
+        prisma.trainerBooking.update({
+          where: { id: booking.id },
+          data: { status: "CANCELLED" },
+        }),
+        prisma.payment.update({
+          where: { id: payment.id },
+          data: { status: "FAILED" },
+        }),
+      ]);
       throw gatewayError;
     }
+
+    if (checkout.redirectUrl) {
+      // Kept so "bayar ulang" reopens this page instead of opening a second order.
+      await prisma.payment.update({
+        where: { id: payment.id },
+        data: { checkoutUrl: checkout.redirectUrl },
+      });
+    }
+
+    return NextResponse.json({ booking, payment, checkout }, { status: 201 });
   } catch (err) {
     return handleApiError(err);
   }

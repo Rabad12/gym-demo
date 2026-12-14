@@ -12,7 +12,7 @@ export interface CreateGatewayCheckoutInput {
 }
 
 export interface CreateGatewayCheckoutResult {
-  gateway: "midtrans" | "xendit" | "mock";
+  gateway: "midtrans" | "mock";
   token: string | null;
   redirectUrl: string | null;
   expiresAt: Date;
@@ -25,10 +25,4 @@ export interface NormalizedWebhookEvent {
   mappedStatus: PaymentStatus;
   paidAt: Date | null;
   rawPayload: unknown;
-}
-
-export interface PaymentGatewayAdapter {
-  createCheckout(
-    input: CreateGatewayCheckoutInput
-  ): Promise<CreateGatewayCheckoutResult>;
 }

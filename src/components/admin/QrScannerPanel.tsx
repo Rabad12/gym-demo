@@ -108,8 +108,10 @@ export function QrScannerPanel({
       const video = videoRef.current;
       const canvas = canvasRef.current;
       if (video && canvas && video.readyState === video.HAVE_ENOUGH_DATA && !processing) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
+        // Decode a small copy: full 1080p frames at 60fps overheat phones.
+        const scale = Math.min(1, 480 / video.videoWidth);
+        canvas.width = Math.round(video.videoWidth * scale);
+        canvas.height = Math.round(video.videoHeight * scale);
         const ctx = canvas.getContext("2d");
         if (ctx) {
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height);

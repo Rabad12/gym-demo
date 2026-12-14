@@ -10,14 +10,21 @@ import { ResponsiveTable } from "@/components/ui/responsive-table";
 import { getCurrentUser } from "@/lib/auth";
 import { isMembershipCurrentlyActive } from "@/lib/membership";
 import { prisma } from "@/lib/prisma";
-import { formatJakartaDateTime } from "@/lib/timezone";
+import {
+  formatJakartaDateTime,
+  getTodayJakartaDateStr,
+  parseJakartaDateTime,
+  pickMonth,
+  shiftMonth,
+} from "@/lib/timezone";
+import { AttendanceCalendar } from "@/components/dashboard/AttendanceCalendar";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ plan?: string; trainer?: string }>;
+  searchParams: Promise<{ plan?: string; trainer?: string; bulan?: string | string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user) {
@@ -26,8 +33,12 @@ export default async function DashboardPage({
 
   const resolvedSearch = await searchParams;
   const now = new Date();
+  const todayStr = getTodayJakartaDateStr(now); // "YYYY-MM-DD" in WIB
+  const currentMonth = todayStr.slice(0, 7);
+  const minMonth = getTodayJakartaDateStr(user.createdAt).slice(0, 7);
+  const monthStr = pickMonth(resolvedSearch.bulan, minMonth, currentMonth);
 
-  const [plans, memberships, trainers, bookings, attendances] =
+  const [plans, memberships, trainers, bookings, attendances, monthCheckIns] =
     await Promise.all([
       prisma.membershipPlan.findMany({
         where: { isActive: true },
@@ -60,6 +71,17 @@ export default async function DashboardPage({
         include: { membership: { include: { plan: true } } },
         orderBy: { checkInTime: "desc" },
         take: 15,
+      }),
+      prisma.attendance.findMany({
+        where: {
+          userId: user.id,
+          status: "GRANTED",
+          checkInTime: {
+            gte: parseJakartaDateTime(`${monthStr}-01`, "00:00"),
+            lt: parseJakartaDateTime(`${shiftMonth(monthStr, 1)}-01`, "00:00"),
+          },
+        },
+        select: { checkInTime: true },
       }),
     ]);
 
@@ -204,6 +226,16 @@ export default async function DashboardPage({
             latestOrderId: b.payments[0]?.orderId ?? null,
           }))}
           preselectedTrainerId={resolvedSearch.trainer}
+        />
+
+        <AttendanceCalendar
+          month={monthStr}
+          today={monthStr === currentMonth ? Number(todayStr.slice(8)) : null}
+          prevMonth={monthStr === minMonth ? null : shiftMonth(monthStr, -1)}
+          nextMonth={monthStr === currentMonth ? null : shiftMonth(monthStr, 1)}
+          visitedDays={monthCheckIns.map((a) =>
+            Number(getTodayJakartaDateStr(a.checkInTime).slice(8))
+          )}
         />
 
         {/* Attendance History */}

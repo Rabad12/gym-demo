@@ -118,6 +118,7 @@ model Attendance {
   checkOutTime DateTime?        @map("check_out_time") @db.Timestamptz
   status       AttendanceStatus
   denialReason String?          @map("denial_reason")
+  qrJti        String?          @unique @map("qr_jti")
 
   user       User            @relation("MemberAttendances", fields: [userId], references: [id], onDelete: Restrict)
   scannedBy  User?           @relation("ScannedAttendances", fields: [scannedById], references: [id], onDelete: SetNull)
@@ -210,6 +211,7 @@ model Payment {
   expiresAt        DateTime?      @map("expires_at") @db.Timestamptz
   paidAt           DateTime?      @map("paid_at") @db.Timestamptz
   rawPayload       Json?          @map("raw_payload")
+  checkoutUrl      String?        @map("checkout_url")
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz
 

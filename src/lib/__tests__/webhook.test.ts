@@ -1,0 +1,98 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const tx = {
+  payment: { findUnique: vi.fn(), update: vi.fn() },
+  userMembership: { findFirst: vi.fn(), update: vi.fn() },
+  trainerBooking: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+};
+
+vi.mock("@/lib/prisma", () => ({
+  prisma: { $transaction: (fn: (t: typeof tx) => unknown) => fn(tx) },
+}));
+
+const { processPaymentWebhook } = await import("../payment/webhook");
+
+const paidEvent = {
+  orderId: "TRB-1",
+  gatewayTransactionId: "gw-1",
+  paymentMethod: "qris",
+  mappedStatus: "PAID" as const,
+  paidAt: new Date(),
+  rawPayload: {},
+};
+
+function bookingPayment(status: string) {
+  return {
+    id: "pay-1",
+    userId: "user-1",
+    status: "UNPAID",
+    referenceType: "TRAINER_BOOKING",
+    userMembership: null,
+    trainerBooking: {
+      id: "booking-1",
+      trainerId: "trainer-1",
+      status,
+      sessionStart: new Date(Date.now() + 86_400_000),
+      sessionEnd: new Date(Date.now() + 90_000_000),
+    },
+  };
+}
+
+describe("processPaymentWebhook (PRD Epic 4)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    tx.payment.update.mockResolvedValue({ id: "pay-1", status: "PAID" });
+  });
+
+  it("revives a cancelled booking when its late payment arrives and the slot is free", async () => {
+    tx.payment.findUnique.mockResolvedValue(bookingPayment("CANCELLED"));
+    tx.trainerBooking.findFirst.mockResolvedValue(null);
+
+    await processPaymentWebhook(paidEvent);
+
+    expect(tx.trainerBooking.update).toHaveBeenCalledWith({
+      where: { id: "booking-1" },
+      data: { status: "CONFIRMED", holdExpiresAt: null },
+    });
+  });
+
+  it("keeps a cancelled booking cancelled and flags a refund when the slot was taken", async () => {
+    tx.payment.findUnique.mockResolvedValue(bookingPayment("CANCELLED"));
+    tx.trainerBooking.findFirst.mockResolvedValue({ id: "other-booking" });
+
+    await processPaymentWebhook(paidEvent);
+
+    expect(tx.trainerBooking.update).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("REFUND NEEDED")
+    );
+  });
+
+  it("does not reset dates when a second payment arrives for an active membership", async () => {
+    tx.payment.findUnique.mockResolvedValue({
+      id: "pay-2",
+      userId: "user-1",
+      status: "UNPAID",
+      referenceType: "MEMBERSHIP",
+      trainerBooking: null,
+      userMembership: { id: "mem-1", status: "ACTIVE", plan: { durationDays: 30 } },
+    });
+
+    await processPaymentWebhook({ ...paidEvent, orderId: "MEM-2" });
+
+    expect(tx.userMembership.update).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("REFUND NEEDED")
+    );
+  });
+
+  it("ignores a repeated notification for an already paid payment", async () => {
+    tx.payment.findUnique.mockResolvedValue({ ...bookingPayment("CONFIRMED"), status: "PAID" });
+
+    const result = await processPaymentWebhook(paidEvent);
+
+    expect(result.alreadyProcessed).toBe(true);
+    expect(tx.payment.update).not.toHaveBeenCalled();
+  });
+});

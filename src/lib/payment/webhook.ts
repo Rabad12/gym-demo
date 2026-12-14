@@ -58,44 +58,74 @@ export async function processPaymentWebhook(
     });
 
     if (event.mappedStatus === "PAID") {
-      if (payment.referenceType === "MEMBERSHIP" && payment.userMembership) {
-        const now = new Date();
-        const latestActive = await tx.userMembership.findFirst({
-          where: {
-            userId: payment.userId,
-            status: "ACTIVE",
-            endDate: { gt: now },
-            id: { not: payment.userMembership.id },
-          },
-          orderBy: { endDate: "desc" },
-        });
+      const now = new Date();
+      const membership = payment.userMembership;
+      const booking = payment.trainerBooking;
 
-        const { startDate, endDate } = computeMembershipPeriod({
-          existingActiveEndDate: latestActive?.endDate,
-          durationDays: payment.userMembership.plan.durationDays,
-          now,
-        });
+      if (payment.referenceType === "MEMBERSHIP" && membership) {
+        if (membership.status === "ACTIVE") {
+          // A second payment for the same membership (e.g. old + retry page both paid).
+          console.error(
+            `[webhook] REFUND NEEDED: membership ${membership.id} already active, extra payment orderId=${event.orderId}`
+          );
+        } else {
+          const latestActive = await tx.userMembership.findFirst({
+            where: {
+              userId: payment.userId,
+              status: "ACTIVE",
+              endDate: { gt: now },
+              id: { not: membership.id },
+            },
+            orderBy: { endDate: "desc" },
+          });
 
-        await tx.userMembership.update({
-          where: { id: payment.userMembership.id },
-          data: {
-            status: "ACTIVE",
-            startDate,
-            endDate,
-          },
-        });
-      } else if (
-        payment.referenceType === "TRAINER_BOOKING" &&
-        payment.trainerBooking
-      ) {
-        if (payment.trainerBooking.status === "PENDING_PAYMENT") {
-          await tx.trainerBooking.update({
-            where: { id: payment.trainerBooking.id },
-            data: {
-              status: "CONFIRMED",
-              holdExpiresAt: null,
+          const { startDate, endDate } = computeMembershipPeriod({
+            existingActiveEndDate: latestActive?.endDate,
+            durationDays: membership.plan.durationDays,
+            now,
+          });
+
+          await tx.userMembership.update({
+            where: { id: membership.id },
+            data: { status: "ACTIVE", startDate, endDate },
+          });
+        }
+      } else if (payment.referenceType === "TRAINER_BOOKING" && booking) {
+        let canConfirm = booking.status === "PENDING_PAYMENT";
+
+        // Paid after the booking was cancelled (hold ran out, member cancelled, older payment expired):
+        // revive it if the slot is still free and in the future.
+        if (booking.status === "CANCELLED" && booking.sessionStart > now) {
+          // Expired holds still count in the DB overlap constraint, so release them first.
+          await tx.trainerBooking.updateMany({
+            where: {
+              trainerId: booking.trainerId,
+              status: "PENDING_PAYMENT",
+              holdExpiresAt: { lte: now },
+            },
+            data: { status: "CANCELLED" },
+          });
+          const clash = await tx.trainerBooking.findFirst({
+            where: {
+              trainerId: booking.trainerId,
+              id: { not: booking.id },
+              status: { in: ["PENDING_PAYMENT", "CONFIRMED"] },
+              sessionStart: { lt: booking.sessionEnd },
+              sessionEnd: { gt: booking.sessionStart },
             },
           });
+          canConfirm = !clash;
+        }
+
+        if (canConfirm) {
+          await tx.trainerBooking.update({
+            where: { id: booking.id },
+            data: { status: "CONFIRMED", holdExpiresAt: null },
+          });
+        } else {
+          console.error(
+            `[webhook] REFUND NEEDED: booking ${booking.id} is ${booking.status}, payment orderId=${event.orderId}`
+          );
         }
       }
     } else if (

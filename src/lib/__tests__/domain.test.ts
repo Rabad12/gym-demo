@@ -12,23 +12,8 @@ import {
   mapMidtransTransactionStatus,
   verifyMidtransSignature,
 } from "../payment/midtrans";
-import {
-  signAttendanceQrToken,
-  verifyAttendanceQrToken,
-  type ReplayStore,
-} from "../qr";
+import { signAttendanceQrToken, verifyAttendanceQrToken } from "../qr";
 import { getJakartaDayOfWeek, parseJakartaDateTime } from "../timezone";
-
-function createTestReplayStore(): ReplayStore {
-  const seen = new Set<string>();
-  return {
-    consume(jti: string) {
-      if (seen.has(jti)) return false;
-      seen.add(jti);
-      return true;
-    },
-  };
-}
 
 describe("Membership stacking and real-time validity (PRD Epic 3)", () => {
   it("stacks renewal on top of active endDate instead of resetting from now", () => {
@@ -79,9 +64,9 @@ describe("Dynamic 60s QR JWT & replay protection (PRD Epic 5)", () => {
     "unit-test-secret-minimum-32-characters-long"
   );
 
-  it("verifies fresh QR token once and rejects immediate replay", async () => {
+  // Replay is blocked by the unique attendances.qr_jti column, not here.
+  it("verifies a fresh QR token and rejects a forged one", async () => {
     const nowSec = Math.floor(Date.now() / 1000);
-    const replayStore = createTestReplayStore();
     const { token } = await signAttendanceQrToken({
       userId: "11111111-1111-1111-1111-111111111111",
       secret,
@@ -89,22 +74,17 @@ describe("Dynamic 60s QR JWT & replay protection (PRD Epic 5)", () => {
       nowSeconds: nowSec,
     });
 
-    const first = await verifyAttendanceQrToken(token, {
+    const fresh = await verifyAttendanceQrToken(token, {
       secret,
-      replayStore,
       now: new Date(nowSec * 1000),
     });
-    expect(first.ok).toBe(true);
+    expect(fresh.ok).toBe(true);
 
-    const second = await verifyAttendanceQrToken(token, {
-      secret,
-      replayStore,
-      now: new Date((nowSec + 5) * 1000),
+    const forged = await verifyAttendanceQrToken(token, {
+      secret: new TextEncoder().encode("another-secret-minimum-32-characters-long"),
+      now: new Date(nowSec * 1000),
     });
-    expect(second.ok).toBe(false);
-    if (!second.ok) {
-      expect(second.reason).toBe("QR_REPLAYED");
-    }
+    expect(forged.ok).toBe(false);
   });
 
   it("rejects screenshot QR after 60 seconds", async () => {
@@ -118,7 +98,6 @@ describe("Dynamic 60s QR JWT & replay protection (PRD Epic 5)", () => {
 
     const expired = await verifyAttendanceQrToken(token, {
       secret,
-      replayStore: createTestReplayStore(),
       now: new Date((nowSec + 61) * 1000),
     });
     expect(expired.ok).toBe(false);

@@ -63,7 +63,7 @@ export function MembershipSection({
       }
 
       if (data.checkout?.redirectUrl) {
-        window.open(data.checkout.redirectUrl, "_blank", "noopener,noreferrer");
+        window.location.assign(data.checkout.redirectUrl); // same tab: popups after an await are blocked on mobile
       }
 
       setFeedback({
@@ -101,7 +101,7 @@ export function MembershipSection({
         throw new Error(data.error ?? "Gagal membuat pembayaran ulang.");
       }
       if (data.checkout?.redirectUrl) {
-        window.open(data.checkout.redirectUrl, "_blank", "noopener,noreferrer");
+        window.location.assign(data.checkout.redirectUrl); // same tab: popups after an await are blocked on mobile
       }
       setFeedback({
         type: "info",

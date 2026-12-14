@@ -30,7 +30,7 @@ export async function createSupabaseServerClient() {
             cookieStore.set(name, value, options);
           }
         } catch {
-          // Server Components cannot mutate cookies during render; middleware/route handlers handle refreshes.
+          // Server Components cannot mutate cookies during render; src/proxy.ts and route handlers handle refreshes.
         }
       },
     },

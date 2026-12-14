@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
-import { midtransAdapter } from "@/lib/payment/midtrans";
+import { createMidtransCheckout } from "@/lib/payment/midtrans";
 import { prisma } from "@/lib/prisma";
 
 const checkoutSchema = z.object({
@@ -29,17 +29,7 @@ export async function POST(req: Request) {
     const idempotencyKey = crypto.randomUUID();
     const amount = Number(plan.price);
 
-    const checkout = await midtransAdapter.createCheckout({
-      orderId,
-      amount,
-      itemName: `Membership ${plan.name}`,
-      customer: {
-        fullName: user.fullName,
-        email: user.email,
-        phoneNumber: user.phoneNumber,
-      },
-    });
-
+    // Save the order before opening a payment page, so every payment Midtrans takes has a row.
     const result = await prisma.$transaction(async (tx) => {
       const membership = await tx.userMembership.create({
         data: {
@@ -59,12 +49,46 @@ export async function POST(req: Request) {
           orderId,
           idempotencyKey,
           status: "UNPAID",
-          expiresAt: checkout.expiresAt,
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000),
         },
       });
 
       return { membership, payment };
     });
+
+    let checkout;
+    try {
+      checkout = await createMidtransCheckout({
+        orderId,
+        amount,
+        itemName: `Membership ${plan.name}`,
+        customer: {
+          fullName: user.fullName,
+          email: user.email,
+          phoneNumber: user.phoneNumber,
+        },
+      });
+    } catch (gatewayError) {
+      await prisma.$transaction([
+        prisma.userMembership.update({
+          where: { id: result.membership.id },
+          data: { status: "CANCELLED" },
+        }),
+        prisma.payment.update({
+          where: { id: result.payment.id },
+          data: { status: "FAILED" },
+        }),
+      ]);
+      throw gatewayError;
+    }
+
+    if (checkout.redirectUrl) {
+      // Kept so "bayar ulang" reopens this page instead of opening a second order.
+      await prisma.payment.update({
+        where: { id: result.payment.id },
+        data: { checkoutUrl: checkout.redirectUrl },
+      });
+    }
 
     return NextResponse.json(
       {

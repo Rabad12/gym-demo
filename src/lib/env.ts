@@ -1,5 +1,4 @@
 export const GYM_TIMEZONE = "Asia/Jakarta";
-export const GYM_UTC_OFFSET_HOURS = 7;
 export const QR_TOKEN_TTL_SECONDS = 60;
 export const BOOKING_HOLD_MINUTES = 15;
 
@@ -25,8 +24,4 @@ export function getQrJwtSecret(): Uint8Array {
   }
 
   return new TextEncoder().encode(secret);
-}
-
-export function getAppBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 }

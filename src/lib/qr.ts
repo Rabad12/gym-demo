@@ -10,29 +10,6 @@ export interface QrTokenPayload {
   exp: number;
 }
 
-export interface ReplayStore {
-  consume(jti: string, expiresAtMs: number): Promise<boolean> | boolean;
-}
-
-// In-memory replay cache scoped per server instance to prevent immediate screenshot reuse.
-const memoryReplayMap = new Map<string, number>();
-
-export const defaultReplayStore: ReplayStore = {
-  consume(jti: string, expiresAtMs: number): boolean {
-    const now = Date.now();
-    for (const [key, exp] of memoryReplayMap.entries()) {
-      if (exp <= now) {
-        memoryReplayMap.delete(key);
-      }
-    }
-    if (memoryReplayMap.has(jti)) {
-      return false;
-    }
-    memoryReplayMap.set(jti, expiresAtMs);
-    return true;
-  },
-};
-
 export async function signAttendanceQrToken(options: {
   userId: string;
   secret?: Uint8Array;
@@ -64,7 +41,7 @@ export type VerifyQrResult =
   | { ok: true; payload: QrTokenPayload }
   | {
       ok: false;
-      reason: "INVALID_QR" | "QR_EXPIRED" | "QR_REPLAYED";
+      reason: "INVALID_QR" | "QR_EXPIRED";
       message: string;
     };
 
@@ -72,12 +49,10 @@ export async function verifyAttendanceQrToken(
   token: string,
   options?: {
     secret?: Uint8Array;
-    replayStore?: ReplayStore;
     now?: Date;
   }
 ): Promise<VerifyQrResult> {
   const secret = options?.secret ?? getQrJwtSecret();
-  const replayStore = options?.replayStore ?? defaultReplayStore;
 
   try {
     const { payload } = await jwtVerify(token, secret, {
@@ -96,15 +71,6 @@ export async function verifyAttendanceQrToken(
         ok: false,
         reason: "INVALID_QR",
         message: "Format token QR tidak valid.",
-      };
-    }
-
-    const accepted = await replayStore.consume(payload.jti, payload.exp * 1000);
-    if (!accepted) {
-      return {
-        ok: false,
-        reason: "QR_REPLAYED",
-        message: "Token QR sudah pernah digunakan. Minta member me-refresh QR.",
       };
     }
 

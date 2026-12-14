@@ -3,7 +3,6 @@ import type { PaymentStatus } from "@prisma/client";
 import type {
   CreateGatewayCheckoutInput,
   CreateGatewayCheckoutResult,
-  PaymentGatewayAdapter,
 } from "./types";
 
 export function verifyMidtransSignature(params: {
@@ -99,76 +98,71 @@ export function getMidtransConfig(): MidtransConfig {
   };
 }
 
-export class MidtransAdapter implements PaymentGatewayAdapter {
-  async createCheckout(
-    input: CreateGatewayCheckoutInput
-  ): Promise<CreateGatewayCheckoutResult> {
-    const config = getMidtransConfig();
-    const serverKey = config.serverKey;
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+export async function createMidtransCheckout(
+  input: CreateGatewayCheckoutInput
+): Promise<CreateGatewayCheckoutResult> {
+  const config = getMidtransConfig();
+  const serverKey = config.serverKey;
+  const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
-    // Fallback gracefully in local dev when Midtrans sandbox credentials are not configured yet.
-    if (!serverKey) {
-      return {
-        gateway: "mock",
-        token: `mock-snap-${input.orderId}`,
-        redirectUrl: null,
-        expiresAt,
-      };
-    }
-
-    const auth = Buffer.from(`${serverKey}:`).toString("base64");
-    const response = await fetch(config.endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        Authorization: `Basic ${auth}`,
-      },
-      body: JSON.stringify({
-        transaction_details: {
-          order_id: input.orderId,
-          gross_amount: Math.round(input.amount),
-        },
-        item_details: [
-          {
-            id: input.orderId,
-            price: Math.round(input.amount),
-            quantity: 1,
-            name: input.itemName.slice(0, 50),
-          },
-        ],
-        customer_details: {
-          first_name: input.customer.fullName,
-          email: input.customer.email,
-          phone: input.customer.phoneNumber ?? undefined,
-        },
-        expiry: {
-          unit: "minutes",
-          duration: 15,
-        },
-      }),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(
-        `Midtrans Snap error (${response.status}): ${errorText}`
-      );
-    }
-
-    const data = (await response.json()) as {
-      token?: string;
-      redirect_url?: string;
-    };
-
+  // Fallback gracefully in local dev when Midtrans sandbox credentials are not configured yet.
+  if (!serverKey) {
     return {
-      gateway: "midtrans",
-      token: data.token ?? null,
-      redirectUrl: data.redirect_url ?? null,
+      gateway: "mock",
+      token: `mock-snap-${input.orderId}`,
+      redirectUrl: null,
       expiresAt,
     };
   }
-}
 
-export const midtransAdapter = new MidtransAdapter();
+  const auth = Buffer.from(`${serverKey}:`).toString("base64");
+  const response = await fetch(config.endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      Authorization: `Basic ${auth}`,
+    },
+    body: JSON.stringify({
+      transaction_details: {
+        order_id: input.orderId,
+        gross_amount: Math.round(input.amount),
+      },
+      item_details: [
+        {
+          id: input.orderId,
+          price: Math.round(input.amount),
+          quantity: 1,
+          name: input.itemName.slice(0, 50),
+        },
+      ],
+      customer_details: {
+        first_name: input.customer.fullName,
+        email: input.customer.email,
+        phone: input.customer.phoneNumber ?? undefined,
+      },
+      expiry: {
+        unit: "minutes",
+        duration: 15,
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error(`[midtrans] Snap error (${response.status}):`, errorText);
+    throw new Error("Gateway pembayaran sedang bermasalah. Silakan coba lagi.");
+  }
+
+  const data = (await response.json()) as {
+    token?: string;
+    redirect_url?: string;
+  };
+
+  return {
+    gateway: "midtrans",
+    token: data.token ?? null,
+    redirectUrl: data.redirect_url ?? null,
+    expiresAt,
+  };
+}
