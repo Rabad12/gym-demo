@@ -11,6 +11,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { AdminNotificationBell } from "./AdminNotificationBell";
 import { Button } from "./ui/primitives";
 
 export interface NavUserSummary {
@@ -62,6 +63,7 @@ export function Navbar({ user }: { user: NavUserSummary | null }) {
 
           {user ? (
             <>
+              {user.role === "ADMIN" && <AdminNotificationBell />}
               {user.role === "ADMIN" && (
                 <Link
                   href="/admin"
@@ -80,7 +82,7 @@ export function Navbar({ user }: { user: NavUserSummary | null }) {
                   <span>Workspace Trainer</span>
                 </Link>
               )}
-              {user.role !== "ADMIN" && (
+              {user.role === "MEMBER" && (
                 <Link
                   href="/dashboard"
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-200"

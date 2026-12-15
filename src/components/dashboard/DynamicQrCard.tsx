@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui/primitives";
-import { formatJakartaTime } from "@/lib/timezone";
+import { formatJakartaTime, getTodayJakartaDateStr } from "@/lib/timezone";
 
 export function DynamicQrCard() {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
@@ -70,7 +70,18 @@ export function DynamicQrCard() {
 
   // The scan happens on the admin's device, so poll to close the QR right after it.
   useEffect(() => {
-    if (checkedInAt) return;
+    if (checkedInAt) {
+      // Page left open past 00:00 WIB: reopen the QR for the new day.
+      const checkedInDay = getTodayJakartaDateStr(new Date(checkedInAt));
+      const timer = setInterval(() => {
+        if (getTodayJakartaDateStr() === checkedInDay) return;
+        setCheckedInAt(null);
+        setQrDataUrl(null);
+        setLoading(true);
+        setRefreshKey((k) => k + 1);
+      }, 30000);
+      return () => clearInterval(timer);
+    }
     const timer = setInterval(async () => {
       if (document.hidden) return;
       try {

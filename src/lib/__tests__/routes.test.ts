@@ -5,9 +5,10 @@ const db = {
   user: { findUnique: vi.fn() },
   userMembership: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
   attendance: { create: vi.fn() },
-  trainerBooking: { findUnique: vi.fn(), update: vi.fn() },
+  trainerBooking: { findUnique: vi.fn(), update: vi.fn(), findMany: vi.fn() },
   trainerProfile: { findUnique: vi.fn() },
   trainerSchedule: { deleteMany: vi.fn(), createMany: vi.fn() },
+  trainerTimeOff: { create: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
   payment: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
   $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(db)),
 };
@@ -16,11 +17,21 @@ const todayCheckIn = vi.fn();
 const createMidtransCheckout = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
-vi.mock("@/lib/auth", () => ({
-  AuthError: class AuthError extends Error {},
-  requireUser: async () => actor,
-  requireRole: async () => actor,
-}));
+vi.mock("@/lib/auth", () => {
+  class AuthError extends Error {
+    constructor(message: string, public status = 401) {
+      super(message);
+    }
+  }
+  return {
+    AuthError,
+    requireUser: async () => actor,
+    requireRole: async (roles: string[]) => {
+      if (!roles.includes(actor.role)) throw new AuthError("forbidden", 403);
+      return actor;
+    },
+  };
+});
 vi.mock("@/lib/qr", () => ({
   verifyAttendanceQrToken: async () => ({ ok: true, payload: { sub: "member-1", jti: "jti-1" } }),
 }));
@@ -29,7 +40,10 @@ vi.mock("@/lib/payment/midtrans", () => ({ createMidtransCheckout }));
 
 const checkIn = (await import("@/app/api/attendances/check-in/route")).POST;
 const patchBooking = (await import("@/app/api/bookings/[id]/route")).PATCH;
-const putSchedule = (await import("@/app/api/trainers/schedule/route")).PUT;
+const scheduleRoute = await import("@/app/api/trainers/schedule/route");
+const putSchedule = scheduleRoute.PUT;
+const postTimeOff = scheduleRoute.POST;
+const deleteTimeOff = (scheduleRoute as { DELETE?: (req: Request) => Promise<Response> }).DELETE!;
 const retry = (await import("@/app/api/payments/retry/route")).POST;
 
 const json = (body: unknown) =>
@@ -45,6 +59,10 @@ beforeEach(() => {
 });
 
 describe("check-in rules", () => {
+  beforeEach(() => {
+    actor.role = "ADMIN";
+  });
+
   it("refuses a second check-in on the same WIB day", async () => {
     todayCheckIn.mockResolvedValue({ checkInTime: new Date() });
     const res = await checkIn(json({ token: "token-123456" }));
@@ -92,14 +110,49 @@ describe("booking cancel permissions", () => {
 });
 
 describe("trainer schedule", () => {
+  const TRAINER = "11111111-1111-4111-8111-111111111111";
+  const OFF = "22222222-2222-4222-8222-222222222222";
+  const del = () => deleteTimeOff(new Request(`http://test?timeOffId=${OFF}`, { method: "DELETE" }));
+  const timeOff = { trainerId: TRAINER, startAt: "2026-12-20T01:00:00.000Z", endAt: "2026-12-20T10:00:00.000Z" };
+
   beforeEach(() => {
+    actor.role = "ADMIN";
+    db.trainerProfile.findUnique.mockResolvedValue({ id: TRAINER });
+    db.trainerBooking.findMany.mockResolvedValue([]);
+  });
+
+  it("refuses a trainer editing schedules or time off", async () => {
     actor.role = "TRAINER";
-    db.trainerProfile.findUnique.mockResolvedValue({ id: "trainer-1" });
+    expect((await putSchedule(json({ trainerId: TRAINER, schedules: [] }))).status).toBe(403);
+    expect((await postTimeOff(json(timeOff))).status).toBe(403);
+    expect((await del()).status).toBe(403);
+  });
+
+  it("requires trainerId", async () => {
+    expect((await putSchedule(json({ schedules: [] }))).status).toBe(400);
+  });
+
+  it("rejects time off that overlaps a paid or held session", async () => {
+    db.trainerBooking.findMany.mockResolvedValue([
+      { sessionStart: new Date("2026-12-20T03:00:00Z"), member: { fullName: "Sukiman" } },
+    ]);
+    const res = await postTimeOff(json(timeOff));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("Sukiman");
+    expect(db.trainerTimeOff.create).not.toHaveBeenCalled();
+    expect(JSON.stringify(db.trainerBooking.findMany.mock.calls[0][0].where)).toContain("PENDING_PAYMENT");
+  });
+
+  it("deletes a time off, 404 when missing", async () => {
+    db.trainerTimeOff.findUnique.mockResolvedValueOnce({ id: OFF }).mockResolvedValueOnce(null);
+    expect((await del()).status).toBe(200);
+    expect((await del()).status).toBe(404);
   });
 
   it("rejects overlapping windows on the same day", async () => {
     const res = await putSchedule(
       json({
+        trainerId: TRAINER,
         schedules: [
           { dayOfWeek: 1, startTime: "08:00", endTime: "12:00" },
           { dayOfWeek: 1, startTime: "10:00", endTime: "14:00" },
@@ -113,6 +166,7 @@ describe("trainer schedule", () => {
   it("accepts back-to-back windows", async () => {
     const res = await putSchedule(
       json({
+        trainerId: TRAINER,
         schedules: [
           { dayOfWeek: 1, startTime: "08:00", endTime: "10:00" },
           { dayOfWeek: 1, startTime: "10:00", endTime: "12:00" },
