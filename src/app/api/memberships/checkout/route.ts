@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
-import { createMidtransCheckout } from "@/lib/payment/midtrans";
+import { newOrderId, openCheckout } from "@/lib/payment/checkout";
 import { prisma } from "@/lib/prisma";
 
 const checkoutSchema = z.object({
@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const orderId = `MEM-${Date.now()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const orderId = newOrderId("MEM");
     const idempotencyKey = crypto.randomUUID();
     const amount = Number(plan.price);
 
@@ -56,39 +56,24 @@ export async function POST(req: Request) {
       return { membership, payment };
     });
 
-    let checkout;
-    try {
-      checkout = await createMidtransCheckout({
-        orderId,
-        amount,
-        itemName: `Membership ${plan.name}`,
-        customer: {
-          fullName: user.fullName,
-          email: user.email,
-          phoneNumber: user.phoneNumber,
-        },
-      });
-    } catch (gatewayError) {
-      await prisma.$transaction([
-        prisma.userMembership.update({
-          where: { id: result.membership.id },
-          data: { status: "CANCELLED" },
-        }),
-        prisma.payment.update({
-          where: { id: result.payment.id },
-          data: { status: "FAILED" },
-        }),
-      ]);
-      throw gatewayError;
-    }
-
-    if (checkout.redirectUrl) {
-      // Kept so "bayar ulang" reopens this page instead of opening a second order.
-      await prisma.payment.update({
-        where: { id: result.payment.id },
-        data: { checkoutUrl: checkout.redirectUrl },
-      });
-    }
+    const checkout = await openCheckout({
+      paymentId: result.payment.id,
+      orderId,
+      amount,
+      itemName: `Membership ${plan.name}`,
+      user,
+      onFailed: () =>
+        prisma.$transaction([
+          prisma.userMembership.update({
+            where: { id: result.membership.id },
+            data: { status: "CANCELLED" },
+          }),
+          prisma.payment.update({
+            where: { id: result.payment.id },
+            data: { status: "FAILED" },
+          }),
+        ]),
+    });
 
     return NextResponse.json(
       {

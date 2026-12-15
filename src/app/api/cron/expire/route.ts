@@ -2,19 +2,23 @@ import { NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api-response";
 import { prisma } from "@/lib/prisma";
 
+// Membership PENDING yang checkout-nya lebih dari 15 menit tidak akan dibayar lagi (Midtrans sudah expire).
+const PENDING_CHECKOUT_MS = 15 * 60 * 1000;
+
 export async function GET(req: Request) {
   try {
     const cronSecret = process.env.CRON_SECRET;
-    if (cronSecret) {
-      const authHeader = req.headers.get("authorization");
-      if (authHeader !== `Bearer ${cronSecret}`) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
+    // In production the endpoint must never be open: no secret configured means no cron.
+    if (!cronSecret && process.env.NODE_ENV === "production") {
+      return NextResponse.json({ error: "Cron tidak dikonfigurasi." }, { status: 500 });
+    }
+    if (cronSecret && req.headers.get("authorization") !== `Bearer ${cronSecret}`) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const now = new Date();
 
-    const [expiredMemberships, releasedBookings, expiredPayments] =
+    const [expiredMemberships, releasedBookings, expiredPayments, abandonedCheckouts] =
       await prisma.$transaction([
         prisma.userMembership.updateMany({
           where: {
@@ -37,6 +41,13 @@ export async function GET(req: Request) {
           },
           data: { status: "EXPIRED" },
         }),
+        prisma.userMembership.updateMany({
+          where: {
+            status: "PENDING",
+            createdAt: { lt: new Date(now.getTime() - PENDING_CHECKOUT_MS) },
+          },
+          data: { status: "CANCELLED" },
+        }),
       ]);
 
     return NextResponse.json({
@@ -45,6 +56,7 @@ export async function GET(req: Request) {
       expiredMemberships: expiredMemberships.count,
       releasedBookings: releasedBookings.count,
       expiredPayments: expiredPayments.count,
+      abandonedCheckouts: abandonedCheckouts.count,
     });
   } catch (err) {
     return handleApiError(err);

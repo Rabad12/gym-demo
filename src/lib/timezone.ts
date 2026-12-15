@@ -1,3 +1,4 @@
+import { ClientError } from "./errors";
 import { GYM_TIMEZONE } from "./env";
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -18,7 +19,7 @@ export function parseJakartaDateTime(dateStr: string, timeStr: string): Date {
   const iso = `${dateStr}T${timeStr}:00+07:00`;
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) {
-    throw new Error(`Tanggal tidak valid: ${iso}`);
+    throw new ClientError("Tanggal tidak valid.");
   }
   return parsed;
 }

@@ -202,13 +202,14 @@ export default async function DashboardPage({
           </div>
         </div>
 
-        {/* Trainer Booking Section */}
+        {/* Trainer Booking Section (trainers are redirected above) */}
         <TrainerBookingSection
           trainers={trainers.map((t) => ({
             id: t.id,
             fullName: t.user.fullName,
             specialization: t.specialization,
             hourlyRate: Number(t.hourlyRate),
+            photoUrl: t.photoUrl,
           }))}
           bookings={bookings.map((b) => ({
             id: b.id,

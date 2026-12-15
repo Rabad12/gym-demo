@@ -35,13 +35,13 @@ export function Navbar({ user }: { user: NavUserSummary | null }) {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-40 bg-slate-900 text-white backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
         <Link
           href="/"
-          className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-slate-900"
+          className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-white"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-slate-900">
             <Dumbbell className="h-5 w-5" aria-hidden="true" />
           </span>
           <span>Apex Gym</span>
@@ -50,13 +50,13 @@ export function Navbar({ user }: { user: NavUserSummary | null }) {
         <nav aria-label="Utama" className="flex items-center gap-2 sm:gap-4">
           <Link
             href="/#paket"
-            className="hidden sm:inline-block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            className="hidden sm:inline-block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 hover:bg-white/10"
           >
             Paket
           </Link>
           <Link
             href="/#trainer"
-            className="hidden sm:inline-block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            className="hidden sm:inline-block rounded-lg px-3 py-2 text-sm font-medium text-slate-200 hover:bg-white/10"
           >
             Trainer
           </Link>
@@ -67,7 +67,7 @@ export function Navbar({ user }: { user: NavUserSummary | null }) {
               {user.role === "ADMIN" && (
                 <Link
                   href="/admin"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-slate-900 hover:bg-emerald-700"
                 >
                   <Wrench className="h-4 w-4" aria-hidden="true" />
                   <span>Panel Admin</span>
@@ -76,7 +76,7 @@ export function Navbar({ user }: { user: NavUserSummary | null }) {
               {user.role === "TRAINER" && (
                 <Link
                   href="/trainer"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-slate-900 hover:bg-emerald-700"
                 >
                   <CalendarCheck className="h-4 w-4" aria-hidden="true" />
                   <span>Workspace Trainer</span>
@@ -85,7 +85,7 @@ export function Navbar({ user }: { user: NavUserSummary | null }) {
               {user.role === "MEMBER" && (
                 <Link
                   href="/dashboard"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-200"
                 >
                   <UserIcon className="h-4 w-4" aria-hidden="true" />
                   <span>Dashboard</span>
@@ -94,7 +94,7 @@ export function Navbar({ user }: { user: NavUserSummary | null }) {
               {user.role === "ADMIN" && (
                 <Link
                   href="/admin/check-in"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-slate-900 hover:bg-emerald-700"
                 >
                   <QrCode className="h-4 w-4" aria-hidden="true" />
                   <span className="hidden sm:inline">Scanner QR</span>
@@ -114,13 +114,13 @@ export function Navbar({ user }: { user: NavUserSummary | null }) {
             <>
               <Link
                 href="/login"
-                className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-600 bg-transparent px-3.5 py-2 text-sm font-semibold text-white hover:bg-white/10"
               >
                 Masuk
               </Link>
               <Link
                 href="/register"
-                className="inline-flex min-h-[40px] items-center rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                className="inline-flex min-h-[40px] items-center rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-slate-900 hover:bg-emerald-700"
               >
                 Daftar Member
               </Link>
