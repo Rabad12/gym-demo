@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/auth/signout");
   if (user.role !== Role.ADMIN) redirect("/dashboard");
 
   const now = new Date();
@@ -153,6 +153,7 @@ export default async function AdminPage() {
             price: Number(p.price),
             durationDays: p.durationDays,
             isActive: p.isActive,
+            isPopular: p.isPopular,
           }))}
           contents={contents.map((c) => ({
             sectionKey: c.sectionKey,

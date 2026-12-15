@@ -84,6 +84,7 @@ model MembershipPlan {
   price        Decimal  @db.Decimal(12, 2)
   durationDays Int      @map("duration_days")
   isActive     Boolean  @default(true) @map("is_active")
+  isPopular    Boolean  @default(false) @map("is_popular")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
 

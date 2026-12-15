@@ -9,6 +9,7 @@ import { formatRupiah } from "@/lib/utils";
 
 export interface AdminPlanRow {
   id: string;
+  isPopular: boolean;
   name: string;
   description: string | null;
   price: number;
@@ -172,6 +173,20 @@ export function AdminOperations({
     }
   }
 
+  async function handleSetPopular(plan: AdminPlanRow) {
+    setBusy(true);
+    try {
+      await fetch(`/api/memberships/plans/${plan.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPopular: !plan.isPopular }),
+      });
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function startEditPlan(plan: AdminPlanRow) {
     setEditingId(plan.id);
     setEditName(plan.name);
@@ -259,7 +274,7 @@ export function AdminOperations({
   const initialsOf = (name: string) =>
     name.split(" ").slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
-  const TRAINER_PAGE_SIZE = 5;
+  const TRAINER_PAGE_SIZE = 4;
   const [editingTrainer, setEditingTrainer] = useState<AdminTrainerRow | null>(null);
   const [trainerPage, setTrainerPage] = useState(1);
   const [trainerQuery, setTrainerQuery] = useState("");
@@ -549,6 +564,7 @@ export function AdminOperations({
                   <Badge tone={p.isActive ? "emerald" : "slate"}>
                     {p.isActive ? "Aktif" : "Nonaktif"}
                   </Badge>
+                  {p.isPopular && <Badge tone="emerald">Populer</Badge>}
                   <p className="text-xs text-slate-500">
                     {formatRupiah(p.price)} / {p.durationDays} hari
                   </p>
@@ -567,6 +583,13 @@ export function AdminOperations({
                     onClick={() => void handleTogglePlan(p)}
                   >
                     {p.isActive ? "Nonaktifkan" : "Aktifkan"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void handleSetPopular(p)}
+                  >
+                    {p.isPopular ? "Hapus populer" : "Jadikan populer"}
                   </Button>
                 </div>
               </div>

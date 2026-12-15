@@ -25,7 +25,7 @@ export function TrainerBioButton({ trainer }: { trainer: TrainerBioInfo }) {
       <button
         type="button"
         onClick={() => dialogRef.current?.showModal()}
-        className="inline-flex min-h-[36px] items-center rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+        className="inline-flex items-center justify-center rounded-lg bg-[#C8F904] px-4 py-2 text-sm font-semibold text-[#111312] hover:bg-[#C8F904]/90 transition-colors cursor-pointer shrink-0"
       >
         Booking Sesi
       </button>
