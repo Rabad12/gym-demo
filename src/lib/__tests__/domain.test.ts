@@ -1,4 +1,3 @@
-import crypto from "crypto";
 import { describe, expect, it } from "vitest";
 import {
   computeAvailableTrainerSlots,
@@ -8,10 +7,7 @@ import {
   computeMembershipPeriod,
   isMembershipCurrentlyActive,
 } from "../membership";
-import {
-  mapMidtransTransactionStatus,
-  verifyMidtransSignature,
-} from "../payment/midtrans";
+import { mapMidtransTransactionStatus } from "../payment/midtrans";
 import { signAttendanceQrToken, verifyAttendanceQrToken } from "../qr";
 import { getJakartaDayOfWeek, parseJakartaDateTime } from "../timezone";
 
@@ -177,38 +173,7 @@ describe("Trainer slots & Asia/Jakarta schedule rules (PRD Epic 6)", () => {
   });
 });
 
-describe("Midtrans signature & status mapping (PRD Epic 4)", () => {
-  it("verifies authentic SHA-512 Midtrans webhook signature", () => {
-    const serverKey = "SB-Mid-server-TESTKEY";
-    const orderId = "ORD-12345";
-    const statusCode = "200";
-    const grossAmount = "350000.00";
-    const signatureKey = crypto
-      .createHash("sha512")
-      .update(`${orderId}${statusCode}${grossAmount}${serverKey}`)
-      .digest("hex");
-
-    expect(
-      verifyMidtransSignature({
-        orderId,
-        statusCode,
-        grossAmount,
-        signatureKey,
-        serverKey,
-      })
-    ).toBe(true);
-
-    expect(
-      verifyMidtransSignature({
-        orderId,
-        statusCode,
-        grossAmount,
-        signatureKey: signatureKey.replace(/^./, signatureKey[0] === "a" ? "b" : "a"),
-        serverKey,
-      })
-    ).toBe(false);
-  });
-
+describe("Midtrans status mapping (PRD Epic 4)", () => {
   it("maps Midtrans statuses cleanly", () => {
     expect(mapMidtransTransactionStatus("settlement")).toBe("PAID");
     expect(mapMidtransTransactionStatus("capture", "accept")).toBe("PAID");

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
 import { AdminOperations } from "@/components/admin/AdminOperations";
+import { AdminTrainerSchedule } from "@/components/admin/AdminTrainerSchedule";
 import { Card } from "@/components/ui/primitives";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -27,6 +28,7 @@ export default async function AdminPage() {
     plans,
     contents,
     users,
+    trainers,
   ] = await Promise.all([
     prisma.userMembership.count({
       where: { status: "ACTIVE", endDate: { gte: now } },
@@ -48,6 +50,14 @@ export default async function AdminPage() {
       include: { trainerProfile: true },
       orderBy: { createdAt: "desc" },
       take: 50,
+    }),
+    prisma.trainerProfile.findMany({
+      include: {
+        user: { select: { fullName: true } },
+        schedules: { orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }] },
+        timeOffs: { where: { endAt: { gt: now } }, orderBy: { startAt: "asc" } },
+      },
+      orderBy: { user: { fullName: "asc" } },
     }),
   ]);
 
@@ -123,6 +133,24 @@ export default async function AdminPage() {
             email: u.email,
             role: u.role,
             hasTrainerProfile: Boolean(u.trainerProfile),
+          }))}
+        />
+
+        <AdminTrainerSchedule
+          trainers={trainers.map((t) => ({
+            id: t.id,
+            fullName: t.user.fullName,
+            schedules: t.schedules.map((s) => ({
+              dayOfWeek: s.dayOfWeek,
+              startTime: s.startTime,
+              endTime: s.endTime,
+            })),
+            timeOffs: t.timeOffs.map((o) => ({
+              id: o.id,
+              startAt: o.startAt.toISOString(),
+              endAt: o.endAt.toISOString(),
+              reason: o.reason,
+            })),
           }))}
         />
       </main>

@@ -191,7 +191,7 @@ export function QrScannerPanel({
             )}
           </div>
 
-          <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-950 aspect-video flex items-center justify-center">
+          <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-950 aspect-square mx-auto w-full max-w-md flex items-center justify-center">
             <video
               ref={videoRef}
               playsInline

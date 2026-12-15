@@ -1,28 +1,8 @@
-import crypto from "crypto";
 import type { PaymentStatus } from "@prisma/client";
 import type {
   CreateGatewayCheckoutInput,
   CreateGatewayCheckoutResult,
 } from "./types";
-
-export function verifyMidtransSignature(params: {
-  orderId: string;
-  statusCode: string;
-  grossAmount: string;
-  signatureKey: string;
-  serverKey: string;
-}): boolean {
-  const payload = `${params.orderId}${params.statusCode}${params.grossAmount}${params.serverKey}`;
-  const expected = crypto.createHash("sha512").update(payload).digest("hex");
-
-  const expectedBuf = Buffer.from(expected, "utf8");
-  const actualBuf = Buffer.from(params.signatureKey.toLowerCase(), "utf8");
-
-  if (expectedBuf.length !== actualBuf.length) {
-    return false;
-  }
-  return crypto.timingSafeEqual(expectedBuf, actualBuf);
-}
 
 export function mapMidtransTransactionStatus(
   transactionStatus: string,
@@ -165,4 +145,40 @@ export async function createMidtransCheckout(
     redirectUrl: data.redirect_url ?? null,
     expiresAt,
   };
+}
+
+export interface MidtransStatus {
+  order_id: string;
+  transaction_status: string;
+  fraud_status?: string | null;
+  transaction_id?: string | null;
+  payment_type?: string | null;
+  settlement_time?: string | null;
+}
+
+/** Midtrans' own record of an order, fetched with our server key; null if Midtrans has no such order. */
+export async function fetchMidtransStatus(orderId: string): Promise<MidtransStatus | null> {
+  const { mode, serverKey } = getMidtransConfig();
+  if (!serverKey) {
+    throw new Error("MIDTRANS_SERVER_KEY belum dikonfigurasi.");
+  }
+  const base = mode === "production" ? "https://api.midtrans.com" : "https://api.sandbox.midtrans.com";
+  const response = await fetch(`${base}/v2/${encodeURIComponent(orderId)}/status`, {
+    headers: {
+      Accept: "application/json",
+      Authorization: `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}`,
+    },
+    cache: "no-store",
+  });
+
+  if (!response.ok && response.status !== 404) {
+    console.error(`[midtrans] status error (${response.status}):`, await response.text());
+    throw new Error("Gagal mengecek status transaksi ke Midtrans.");
+  }
+  const data = (await response.json()) as Partial<MidtransStatus> & { status_code?: string };
+  // Unknown orders come back as status_code "404" with no transaction_status.
+  if (data.status_code === "404" || !data.order_id || !data.transaction_status) {
+    return null;
+  }
+  return data as MidtransStatus;
 }

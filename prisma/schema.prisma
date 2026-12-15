@@ -62,6 +62,8 @@ model User {
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  // Admin only: when the notification list was last opened.
+  notificationsSeenAt DateTime? @map("notifications_seen_at") @db.Timestamptz
 
   trainerProfile     TrainerProfile?
   memberships        UserMembership[]
