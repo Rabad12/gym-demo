@@ -1,5 +1,8 @@
 {
   "regions": ["hnd1"],
+  "git": {
+    "deploymentEnabled": false
+  },
   "crons": [
     {
       "path": "/api/cron/expire",
