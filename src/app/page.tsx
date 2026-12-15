@@ -339,12 +339,6 @@ export default async function HomePage() {
 
           <div className="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-8 pt-16 sm:pt-20 pb-14 sm:pb-16 flex flex-col gap-8">
             <div className="max-w-2xl flex flex-col gap-6">
-              <div className="inline-flex items-center gap-2 self-start px-4 py-1 rounded-full bg-[#242826] border border-[#6B726E]/40">
-                <span className="h-2 w-2 rounded-full bg-[#C8F904]" />
-                <span className="text-xs font-semibold text-[#F6F7F6]">
-                  Studio SCBD Jakarta • Buka 24/7
-                </span>
-              </div>
 
               <h1 className="text-[32px] leading-[38px] sm:text-[48px] sm:leading-[54px] font-bold tracking-[-0.02em] text-[#F6F7F6] text-balance">
                 {hero.title}

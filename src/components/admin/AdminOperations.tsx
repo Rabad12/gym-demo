@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Eye, EyeOff, Pencil, Plus, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
 import { formatRupiah } from "@/lib/utils";
@@ -23,6 +24,14 @@ export interface AdminLandingRow {
   subtitle: string | null;
   imageUrl: string | null;
   isPublished: boolean;
+}
+
+export interface AdminUserPaging {
+  q: string;
+  role: RoleFilter;
+  page: number;
+  pageCount: number;
+  counts: Record<string, number>;
 }
 
 export interface AdminUserRow {
@@ -95,11 +104,13 @@ export function AdminOperations({
   plans,
   contents,
   users,
+  userPaging,
   trainers,
 }: {
   plans: AdminPlanRow[];
   contents: AdminLandingRow[];
   users: AdminUserRow[];
+  userPaging: AdminUserPaging;
   trainers: AdminTrainerRow[];
 }) {
   const router = useRouter();
@@ -388,18 +399,20 @@ export function AdminOperations({
     return fd;
   }
 
-  const [userRole, setUserRole] = useState<RoleFilter>("ALL");
-  const [userQuery, setUserQuery] = useState("");
+  // Search and role filter live in the URL, so the server does the filtering and paging.
+  function userHref(next: { role?: string; page?: number }) {
+    const params = new URLSearchParams();
+    const role = next.role ?? userPaging.role;
+    if (role !== "ALL") params.set("role", role);
+    if (userPaging.q) params.set("q", userPaging.q);
+    if (next.page && next.page > 1) params.set("page", String(next.page));
+    const query = params.toString();
+    return query ? `/admin?${query}` : "/admin";
+  }
 
   const tq = trainerQuery.trim().toLowerCase();
   const filteredTrainers = trainers.filter(
     (t) => !tq || [t.fullName, t.specialization, t.email].some((v) => v.toLowerCase().includes(tq))
-  );
-  const uq = userQuery.trim().toLowerCase();
-  const filteredUsers = users.filter(
-    (u) =>
-      (userRole === "ALL" || u.role === userRole) &&
-      (!uq || u.fullName.toLowerCase().includes(uq) || u.email.toLowerCase().includes(uq))
   );
 
   const trainerPageCount = Math.max(1, Math.ceil(filteredTrainers.length / TRAINER_PAGE_SIZE));
@@ -1039,44 +1052,45 @@ export function AdminOperations({
           <h2 className="text-lg font-bold text-slate-900">Daftar Pengguna</h2>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter role">
             {ROLE_FILTERS.map((r) => {
-              const count = users.filter((u) => r.value === "ALL" || u.role === r.value).length;
-              const active = userRole === r.value;
+              const active = userPaging.role === r.value;
               return (
-                <button
+                <Link
                   key={r.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setUserRole(r.value)}
-                  className={`min-h-[36px] rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  href={userHref({ role: r.value })}
+                  scroll={false}
+                  aria-current={active ? "true" : undefined}
+                  className={`inline-flex min-h-[36px] items-center rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
                     active
                       ? "border-slate-900 bg-slate-900 text-white"
                       : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  {r.label} ({count})
-                </button>
+                  {r.label} ({userPaging.counts[r.value] ?? 0})
+                </Link>
               );
             })}
           </div>
         </div>
 
-        <div className="relative max-w-sm">
+        <form action="/admin" method="get" role="search" className="relative max-w-sm">
+          {userPaging.role !== "ALL" && <input type="hidden" name="role" value={userPaging.role} />}
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <Input
+            key={`${userPaging.role}-${userPaging.q}`}
             type="search"
+            name="q"
             aria-label="Cari pengguna"
             placeholder="Cari nama atau email..."
-            value={userQuery}
-            onChange={(e) => setUserQuery(e.target.value)}
+            defaultValue={userPaging.q}
             className="pl-9"
           />
-        </div>
+        </form>
 
-        {filteredUsers.length === 0 ? (
+        {users.length === 0 ? (
           <p className="text-sm text-slate-500">Tidak ada pengguna yang cocok.</p>
         ) : (
           <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200">
-            {filteredUsers.map((u) => (
+            {users.map((u) => (
               <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3 text-sm">
                 <div className="min-w-0">
                   <span className="font-bold text-slate-900">{u.fullName}</span>{" "}
@@ -1088,6 +1102,28 @@ export function AdminOperations({
               </li>
             ))}
           </ul>
+        )}
+
+        {userPaging.pageCount > 1 && (
+          <nav aria-label="Halaman pengguna" className="flex items-center justify-between gap-3 text-sm">
+            {userPaging.page > 1 ? (
+              <Link href={userHref({ page: userPaging.page - 1 })} scroll={false} className="font-semibold text-slate-700 hover:underline">
+                ← Sebelumnya
+              </Link>
+            ) : (
+              <span />
+            )}
+            <span className="text-slate-500">
+              Halaman {userPaging.page} dari {userPaging.pageCount}
+            </span>
+            {userPaging.page < userPaging.pageCount ? (
+              <Link href={userHref({ page: userPaging.page + 1 })} scroll={false} className="font-semibold text-slate-700 hover:underline">
+                Berikutnya →
+              </Link>
+            ) : (
+              <span />
+            )}
+          </nav>
         )}
       </Card>
 

@@ -19,12 +19,14 @@ const paidEvent = {
   mappedStatus: "PAID" as const,
   paidAt: new Date(),
   rawPayload: {},
+  grossAmount: 350000,
 };
 
 function bookingPayment(status: string) {
   return {
     id: "pay-1",
     userId: "user-1",
+    amount: 350000,
     status: "UNPAID",
     referenceType: "TRAINER_BOOKING",
     userMembership: null,
@@ -75,6 +77,7 @@ describe("processPaymentWebhook (PRD Epic 4)", () => {
     tx.payment.findUnique.mockResolvedValue({
       id: "pay-2",
       userId: "user-1",
+      amount: 350000,
       status: "UNPAID",
       referenceType: "MEMBERSHIP",
       trainerBooking: null,
@@ -97,6 +100,16 @@ describe("processPaymentWebhook (PRD Epic 4)", () => {
 
     expect(result.alreadyProcessed).toBe(true);
     expect(tx.trainerBooking.update).not.toHaveBeenCalled();
+  });
+
+  it("flags a refund and gives nothing when the amount paid differs from the price", async () => {
+    tx.payment.findUnique.mockResolvedValue(bookingPayment("PENDING_PAYMENT"));
+    tx.trainerBooking.findFirst.mockResolvedValue(null);
+
+    await processPaymentWebhook({ ...paidEvent, grossAmount: 1000 });
+
+    expect(tx.trainerBooking.update).not.toHaveBeenCalled();
+    expect(tx.payment.update).toHaveBeenCalledWith({ where: { id: "pay-1" }, data: { status: "REFUND_NEEDED" } });
   });
 
   it("ignores a repeated notification for an already paid payment", async () => {

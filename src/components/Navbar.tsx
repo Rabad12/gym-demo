@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CalendarCheck,
@@ -8,6 +9,7 @@ import {
   LogOut,
   QrCode,
   Sparkles,
+  X,
   User as UserIcon,
   Wrench,
 } from "lucide-react";
@@ -40,6 +42,14 @@ export function Navbar({
   promoTitle?: string | null;
 }) {
   const router = useRouter();
+  const [compact, setCompact] = useState(false);
+  const [promoClosed, setPromoClosed] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setCompact(window.scrollY > 80);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   async function handleLogout() {
     try {
@@ -53,17 +63,23 @@ export function Navbar({
   }
 
   return (
-    <header className="sticky top-0 z-40 bg-[#0D0F0E] text-[#F6F7F6] border-b border-[#242826]">
+    <header
+      className={`sticky top-0 z-40 text-[#F6F7F6] transition-all duration-300 ${
+        compact ? "bg-transparent" : "bg-[#0D0F0E] border-b border-white/15"
+      }`}
+    >
       <div
-        className={`mx-auto flex h-16 items-center justify-between gap-4 sm:gap-6 px-4 sm:px-8 ${
-          landingNav ? "max-w-7xl" : "max-w-6xl"
+        className={`mx-auto flex items-center justify-between gap-4 sm:gap-6 px-4 sm:px-8 transition-all duration-300 ${
+          compact
+            ? "mt-3 h-14 w-[calc(100%-2rem)] max-w-5xl rounded-full border-2 border-white/40 bg-[#0D0F0E] shadow-lg [&_a]:py-1 [&_a]:text-xs [&_button]:px-3 [&_button]:py-1 [&_button]:text-xs"
+            : `h-16 ${landingNav ? "max-w-7xl" : "max-w-6xl"}`
         }`}
       >
         <Link
           href="/"
           className="flex items-center gap-2 text-lg font-semibold tracking-tight text-[#F6F7F6] shrink-0"
         >
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#C8F904] text-[#111312]">
+          <span className={`inline-flex items-center justify-center rounded-lg bg-[#C8F904] text-[#111312] transition-all duration-300 ${compact ? "h-8 w-8" : "h-9 w-9"}`}>
             <Dumbbell className="h-5 w-5" aria-hidden="true" />
           </span>
           <span>Apex Gym</span>
@@ -88,7 +104,10 @@ export function Navbar({
           </nav>
         )}
 
-        <nav aria-label="Aksi akun" className="flex items-center gap-2 sm:gap-3">
+        <nav
+          aria-label="Aksi akun"
+          className="flex items-center gap-2 sm:gap-3"
+        >
           {!landingNav && (
             <>
               <Link
@@ -174,8 +193,14 @@ export function Navbar({
         </nav>
       </div>
 
-      {promoTitle && (
-        <div className="bg-[#111312] border-t border-[#242826] py-2 px-4 sm:px-8">
+      {promoTitle && !promoClosed && (
+        <div
+          className={`relative bg-[#111312] px-4 sm:px-8 transition-all duration-300 ${
+            compact
+              ? "mx-auto mt-2 w-[calc(100%-8rem)] max-w-2xl rounded-full border-4 border-black py-1 shadow-lg [&_p]:text-[11px]"
+              : "border-t border-white/15 py-2"
+          }`}
+        >
           <div className="mx-auto max-w-7xl flex items-center justify-center gap-2 text-center">
             <Sparkles
               className="h-3.5 w-3.5 shrink-0 text-[#C8F904]"
@@ -183,6 +208,14 @@ export function Navbar({
             />
             <p className="text-xs font-semibold text-[#C8F904]">{promoTitle}</p>
           </div>
+          <button
+            type="button"
+            aria-label="Tutup promo"
+            onClick={() => setPromoClosed(true)}
+            className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-md text-[#F6F7F6]/70 hover:bg-white/10 cursor-pointer"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
       )}
     </header>

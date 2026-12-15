@@ -4,6 +4,7 @@ import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { deletedEmail, removeSupabaseLogin } from "@/lib/account";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const PHOTO_BUCKET = "trainer-photos";
@@ -146,10 +147,11 @@ export async function DELETE(_req: Request, { params }: Params) {
       );
     }
 
+    await removeSupabaseLogin(profile.user.id);
     await prisma.$transaction([
       prisma.user.update({
         where: { id: profile.user.id },
-        data: { deletedAt: new Date() },
+        data: { deletedAt: new Date(), email: deletedEmail(profile.user.id) },
       }),
       prisma.trainerProfile.update({
         where: { id },

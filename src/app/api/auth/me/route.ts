@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
+import { deletedEmail, removeSupabaseLogin } from "@/lib/account";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -40,10 +41,11 @@ export async function PATCH(req: Request) {
 export async function DELETE() {
   try {
     const user = await requireUser();
+    await removeSupabaseLogin(user.id);
     // Soft delete preserves financial & attendance audit logs (PRD Epic 2 FR-2.4)
     await prisma.user.update({
       where: { id: user.id },
-      data: { deletedAt: new Date() },
+      data: { deletedAt: new Date(), email: deletedEmail(user.id) },
     });
     return NextResponse.json({ ok: true });
   } catch (err) {

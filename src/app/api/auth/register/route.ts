@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { syncSupabaseUserToDb } from "@/lib/auth";
+import { releaseDeletedEmail } from "@/lib/account";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -17,17 +18,21 @@ export async function POST(req: Request) {
     const body = registerSchema.parse(await req.json());
 
     const admin = createSupabaseAdminClient();
-    const { data: created, error: createError } =
-      await admin.auth.admin.createUser({
-        email: body.email,
-        password: body.password,
-        // Registrasi tanpa verifikasi email: akun langsung aktif.
-        email_confirm: true,
-        user_metadata: {
-          full_name: body.fullName,
-          phone_number: body.phoneNumber ?? null,
-        },
-      });
+    const newAccount = {
+      email: body.email,
+      password: body.password,
+      // Registrasi tanpa verifikasi email: akun langsung aktif.
+      email_confirm: true,
+      user_metadata: {
+        full_name: body.fullName,
+        phone_number: body.phoneNumber ?? null,
+      },
+    };
+    let { data: created, error: createError } = await admin.auth.admin.createUser(newAccount);
+    // Akun lama yang sudah dihapus masih memakai email ini: lepas dulu, lalu coba sekali lagi.
+    if (createError && /already been registered/i.test(createError.message) && (await releaseDeletedEmail(body.email))) {
+      ({ data: created, error: createError } = await admin.auth.admin.createUser(newAccount));
+    }
 
     if (createError) {
       const alreadyExists = /already been registered/i.test(

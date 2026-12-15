@@ -11,7 +11,13 @@ import { formatRupiah } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminPage() {
+const USER_PAGE_SIZE = 20;
+
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; role?: string; page?: string }>;
+}) {
   const user = await getCurrentUser();
   if (!user) redirect("/auth/signout");
   if (user.role !== Role.ADMIN) redirect("/dashboard");
@@ -27,7 +33,6 @@ export default async function AdminPage() {
     confirmedBookingsCount,
     plans,
     contents,
-    users,
     trainers,
     refunds,
     trainerSchedules,
@@ -47,10 +52,6 @@ export default async function AdminPage() {
     }),
     prisma.membershipPlan.findMany({ orderBy: { price: "asc" } }),
     prisma.landingContent.findMany({ orderBy: { sectionKey: "asc" } }),
-    prisma.user.findMany({
-      where: { deletedAt: null },
-      orderBy: { createdAt: "desc" },
-    }),
     prisma.trainerProfile.findMany({
       where: { user: { deletedAt: null } },
       include: { user: { select: { fullName: true, email: true } } },
@@ -72,6 +73,45 @@ export default async function AdminPage() {
       orderBy: { user: { fullName: "asc" } },
     }),
   ]);
+
+  const sp = await searchParams;
+  const role = (["MEMBER", "TRAINER", "ADMIN"] as const).find((r) => r === sp.role);
+  const q = (sp.q ?? "").trim().slice(0, 100);
+  const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  const userWhere = {
+    deletedAt: null,
+    ...(role ? { role } : {}),
+    ...(q
+      ? {
+          OR: [
+            { fullName: { contains: q, mode: "insensitive" as const } },
+            { email: { contains: q, mode: "insensitive" as const } },
+          ],
+        }
+      : {}),
+  };
+  const [users, userTotal, roleCounts] = await Promise.all([
+    prisma.user.findMany({
+      where: userWhere,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * USER_PAGE_SIZE,
+      take: USER_PAGE_SIZE,
+    }),
+    prisma.user.count({ where: userWhere }),
+    prisma.user.groupBy({ by: ["role"], where: { deletedAt: null }, _count: { _all: true } }),
+  ]);
+  const counts: Record<string, number> = { ALL: 0, MEMBER: 0, TRAINER: 0, ADMIN: 0 };
+  for (const r of roleCounts) {
+    counts[r.role] = r._count._all;
+    counts.ALL += r._count._all;
+  }
+  const userPaging = {
+    q,
+    role: role ?? ("ALL" as const),
+    page,
+    pageCount: Math.max(1, Math.ceil(userTotal / USER_PAGE_SIZE)),
+    counts,
+  };
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -168,6 +208,7 @@ export default async function AdminPage() {
             email: u.email,
             role: u.role,
           }))}
+          userPaging={userPaging}
           trainers={trainers.map((t) => ({
             id: t.id,
             fullName: t.user.fullName,

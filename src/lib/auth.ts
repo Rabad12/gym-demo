@@ -43,40 +43,36 @@ export async function getCurrentUser(): Promise<User | null> {
     return null;
   }
 
-  try {
-    const supabase = await createSupabaseServerClient();
-    // getClaims verifies the JWT locally (ES256 keys), saving a round trip to Supabase Auth per request.
-    const { data } = await supabase.auth.getClaims();
-    const claims = data?.claims;
+  // Database errors are not "logged out": they surface as errors, so a short outage
+  // does not end everyone's session (the pages send null users to /auth/signout).
+  const supabase = await createSupabaseServerClient();
+  // getClaims verifies the JWT locally (ES256 keys), saving a round trip to Supabase Auth per request.
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
 
-    if (!claims?.sub || !claims.email) {
-      return null;
-    }
-
-    const dbUser = await prisma.user.findUnique({
-      where: { id: claims.sub },
-    });
-
-    if (dbUser) {
-      return dbUser.deletedAt ? null : dbUser;
-    }
-
-    // Auto-sync user signed in via Supabase Auth if not yet mirrored in public.users.
-    const meta = claims.user_metadata as
-      | { full_name?: string; phone_number?: string }
-      | undefined;
-
-    return await syncSupabaseUserToDb({
-      id: claims.sub,
-      email: claims.email,
-      fullName: meta?.full_name,
-      phoneNumber: meta?.phone_number ?? null,
-    });
-  } catch (err) {
-    // An outage must not look like "logged out" with no trace.
-    console.error("[auth] getCurrentUser gagal:", err);
+  if (!claims?.sub || !claims.email) {
     return null;
   }
+
+  const dbUser = await prisma.user.findUnique({
+    where: { id: claims.sub },
+  });
+
+  if (dbUser) {
+    return dbUser.deletedAt ? null : dbUser;
+  }
+
+  // Auto-sync user signed in via Supabase Auth if not yet mirrored in public.users.
+  const meta = claims.user_metadata as
+    | { full_name?: string; phone_number?: string }
+    | undefined;
+
+  return await syncSupabaseUserToDb({
+    id: claims.sub,
+    email: claims.email,
+    fullName: meta?.full_name,
+    phoneNumber: meta?.phone_number ?? null,
+  });
 }
 
 export async function requireUser(): Promise<User> {

@@ -23,6 +23,13 @@ export async function PATCH(
     const { id } = await context.params;
     const body = updatePlanSchema.parse(await req.json());
 
+    if (body.isPopular) {
+      const target = await prisma.membershipPlan.findUnique({ where: { id }, select: { isActive: true } });
+      if (target && !target.isActive) {
+        return NextResponse.json({ error: "Paket nonaktif tidak bisa dijadikan populer." }, { status: 400 });
+      }
+    }
+
     const data = {
         ...(body.name !== undefined ? { name: body.name.trim() } : {}),
         ...(body.description !== undefined
@@ -34,6 +41,7 @@ export async function PATCH(
           : {}),
         ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
         ...(body.isPopular !== undefined ? { isPopular: body.isPopular } : {}),
+        ...(body.isActive === false ? { isPopular: false } : {}),
     };
 
     // Hanya satu paket yang boleh populer: lepas yang lama dalam transaksi yang sama.

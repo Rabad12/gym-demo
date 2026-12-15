@@ -155,6 +155,7 @@ export interface MidtransStatus {
   transaction_id?: string | null;
   payment_type?: string | null;
   settlement_time?: string | null;
+  gross_amount?: string | null;
 }
 
 /** Midtrans' own record of an order, fetched with our server key; null if Midtrans has no such order. */
