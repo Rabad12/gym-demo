@@ -54,11 +54,12 @@ export function Card({
   );
 }
 
-type BadgeTone = "slate" | "emerald" | "amber" | "rose" | "sky";
+type BadgeTone = "slate" | "emerald" | "green" | "amber" | "rose" | "sky";
 
 const badgeTones: Record<BadgeTone, string> = {
   slate: "bg-slate-100 text-slate-700 border-slate-200",
   emerald: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  green: "bg-green-100 text-green-800 border-green-300",
   amber: "bg-amber-50 text-amber-800 border-amber-200",
   rose: "bg-rose-50 text-rose-800 border-rose-200",
   sky: "bg-sky-50 text-sky-800 border-sky-200",

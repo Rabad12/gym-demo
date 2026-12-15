@@ -359,11 +359,11 @@ export default async function HomePage() {
               <div className="flex flex-wrap items-center gap-4 pt-1">
                 <Link
                   href={primaryHref}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-[#0F766E] text-white hover:bg-[#0F766E]/90 transition-colors text-sm font-semibold"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-[#C8F904] text-[#111312] hover:bg-[#C8F904]/90 transition-colors text-sm font-semibold"
                 >
                   <Zap className="h-4 w-4" aria-hidden="true" />
                   <span>
-                    {user ? "Buka Dashboard Member" : "Mulai Membership Sekarang"}
+                    {user ? "Buka Dashboard Member" : "Buat Akun"}
                   </span>
                 </Link>
                 <Link
@@ -461,7 +461,7 @@ export default async function HomePage() {
                 return (
                   <article
                     key={plan.id}
-                    className={`bg-white rounded-2xl p-6 flex flex-col justify-between gap-6 h-full transition-transform ${highlighted ? "lg:-translate-y-6 shadow-xl" : ""} ${
+                    className={`bg-white rounded-2xl p-6 flex flex-col justify-between gap-6 h-full transition-transform ${highlighted ? "lg:-translate-y-6" : ""} ${
                       highlighted
                         ? "border-2 border-[#C8F904]"
                         : "border border-[#D5D9D7]"

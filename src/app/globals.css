@@ -4,7 +4,7 @@
    Remap palet emerald & slate-900 supaya seluruh class lama ikut berubah. */
 @theme {
   --font-sans: var(--font-sans), sans-serif;
-  --font-mono: var(--font-mono), monospace;
+  --font-mono: var(--font-sans), sans-serif;
   --color-emerald-50: #f8ffdb;
   --color-emerald-100: #f0ffb8;
   --color-emerald-200: #e4ff85;

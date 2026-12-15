@@ -557,14 +557,18 @@ export function AdminOperations({
             {plans.map((p) => (
               <div
                 key={p.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm"
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm ${p.isPopular ? "border-emerald-600 ring-2 ring-emerald-600" : "border-slate-200"}`}
               >
                 <div>
                   <span className="font-bold text-slate-900">{p.name}</span>{" "}
-                  <Badge tone={p.isActive ? "emerald" : "slate"}>
+                  <Badge tone={p.isActive ? "green" : "slate"}>
                     {p.isActive ? "Aktif" : "Nonaktif"}
                   </Badge>
-                  {p.isPopular && <Badge tone="emerald">Populer</Badge>}
+                  {p.isPopular && (
+                    <Badge tone="emerald" className="border-2 border-emerald-600 bg-transparent text-emerald-700">
+                      Populer
+                    </Badge>
+                  )}
                   <p className="text-xs text-slate-500">
                     {formatRupiah(p.price)} / {p.durationDays} hari
                   </p>
