@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const processPaymentWebhook = vi.fn();
+vi.mock("@/lib/payment/webhook", () => ({ processPaymentWebhook }));
+
+const { POST } = await import("@/app/api/webhooks/midtrans/route");
+
+const fetchMock = vi.fn();
+vi.stubGlobal("fetch", fetchMock);
+
+const notify = (body: unknown) =>
+  POST(new Request("http://test", { method: "POST", body: JSON.stringify(body) }));
+const midtransSays = (status: number, body: unknown) =>
+  fetchMock.mockResolvedValue(new Response(JSON.stringify(body), { status }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  process.env.MIDTRANS_SERVER_KEY = "SB-Mid-server-TEST";
+  process.env.MIDTRANS_IS_PRODUCTION = "false";
+  processPaymentWebhook.mockResolvedValue({ handled: true });
+});
+
+describe("Midtrans webhook trusts the status API, not the body", () => {
+  it("ignores a forged settlement when Midtrans says pending", async () => {
+    midtransSays(200, { order_id: "ORD-1", status_code: "201", transaction_status: "pending" });
+    const res = await notify({ order_id: "ORD-1", transaction_status: "settlement" });
+
+    expect(res.status).toBe(200);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://api.sandbox.midtrans.com/v2/ORD-1/status");
+    expect(init.headers.Authorization).toBe(
+      `Basic ${Buffer.from("SB-Mid-server-TEST:").toString("base64")}`
+    );
+    expect(processPaymentWebhook.mock.calls[0][0]).toMatchObject({ orderId: "ORD-1", mappedStatus: "UNPAID" });
+  });
+
+  it("marks PAID with the WIB settlement time Midtrans reports", async () => {
+    midtransSays(200, {
+      order_id: "ORD-1",
+      status_code: "200",
+      transaction_status: "settlement",
+      transaction_id: "trx-9",
+      payment_type: "gopay",
+      settlement_time: "2026-12-15 09:17:31",
+    });
+    await notify({ order_id: "ORD-1" });
+
+    expect(processPaymentWebhook.mock.calls[0][0]).toMatchObject({
+      mappedStatus: "PAID",
+      gatewayTransactionId: "trx-9",
+      paymentMethod: "gopay",
+      paidAt: new Date("2026-12-15T02:17:31Z"),
+    });
+  });
+
+  it("rejects an order Midtrans does not know", async () => {
+    midtransSays(404, { status_code: "404", status_message: "Transaction doesn't exist." });
+    const res = await notify({ order_id: "ORD-FAKE", transaction_status: "settlement" });
+
+    expect(res.status).toBe(404);
+    expect(processPaymentWebhook).not.toHaveBeenCalled();
+  });
+});

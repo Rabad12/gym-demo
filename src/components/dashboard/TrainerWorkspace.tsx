@@ -2,307 +2,222 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
-import { formatJakartaDateTime } from "@/lib/timezone";
+import { Badge, Button, Card } from "@/components/ui/primitives";
+import type { ScheduleWindow } from "@/lib/booking";
+import { GYM_TIMEZONE } from "@/lib/env";
+import { formatJakartaDateTime, formatJakartaTime, parseJakartaDateTime } from "@/lib/timezone";
+import {
+  DAY_NAMES,
+  SESSION_STATUS_LABEL,
+  type GroupedSessions,
+  type TrainerSession,
+} from "@/lib/trainer-sessions";
+import { cn } from "@/lib/utils";
 
-const DAY_NAMES = [
-  "Minggu",
-  "Senin",
-  "Selasa",
-  "Rabu",
-  "Kamis",
-  "Jumat",
-  "Sabtu",
-];
-
-export interface TrainerScheduleRow {
-  dayOfWeek: number;
-  startTime: string;
-  endTime: string;
-}
-
-export interface TrainerBookingRow {
+export interface TrainerTimeOffRow {
   id: string;
-  memberName: string;
-  memberEmail: string;
-  sessionStart: string;
-  sessionEnd: string;
-  status: string;
-  notes: string | null;
+  startAt: string;
+  endAt: string;
+  reason: string | null;
 }
+
+const dayLabel = new Intl.DateTimeFormat("id-ID", {
+  timeZone: GYM_TIMEZONE,
+  weekday: "long",
+  day: "numeric",
+  month: "short",
+});
+
+// Monday first, the way the gym week reads.
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export function TrainerWorkspace({
-  trainerId,
-  initialSchedules,
-  bookings,
+  nowIso,
+  grouped,
+  schedules,
+  timeOffs,
 }: {
-  trainerId: string;
-  initialSchedules: TrainerScheduleRow[];
-  bookings: TrainerBookingRow[];
+  nowIso: string;
+  grouped: GroupedSessions;
+  schedules: ScheduleWindow[];
+  timeOffs: TrainerTimeOffRow[];
 }) {
   const router = useRouter();
-  const [schedules, setSchedules] = useState<TrainerScheduleRow[]>(
-    initialSchedules.length > 0
-      ? initialSchedules
-      : [{ dayOfWeek: 1, startTime: "08:00", endTime: "17:00" }]
-  );
-  const [timeOffStart, setTimeOffStart] = useState("");
-  const [timeOffEnd, setTimeOffEnd] = useState("");
-  const [timeOffReason, setTimeOffReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
-  async function handleSaveSchedule(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setBusy(true);
-    setMessage(null);
-    try {
-      const res = await fetch("/api/trainers/schedule", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ trainerId, schedules }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Gagal menyimpan jadwal.");
-      setMessage("Jadwal mingguan trainer berhasil diperbarui.");
-      router.refresh();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Error.");
-    } finally {
-      setBusy(false);
+  async function updateSession(session: TrainerSession, status: "COMPLETED" | "CANCELLED") {
+    if (
+      status === "CANCELLED" &&
+      !window.confirm(
+        `Batalkan sesi ${session.memberName} ${formatJakartaDateTime(session.sessionStart)}? Member sudah membayar, admin akan diberi tahu untuk refund.`
+      )
+    ) {
+      return;
     }
-  }
-
-  async function handleAddTimeOff(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!timeOffStart || !timeOffEnd) return;
-    setBusy(true);
-    setMessage(null);
+    setBusyId(session.id);
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next[session.id];
+      return next;
+    });
     try {
-      const res = await fetch("/api/trainers/schedule", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          trainerId,
-          startAt: new Date(`${timeOffStart}:00+07:00`).toISOString(),
-          endAt: new Date(`${timeOffEnd}:00+07:00`).toISOString(),
-          reason: timeOffReason.trim() || undefined,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Gagal menambah cuti.");
-      setTimeOffStart("");
-      setTimeOffEnd("");
-      setTimeOffReason("");
-      setMessage("Jadwal libur/cuti trainer tersimpan.");
-      router.refresh();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Error.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleUpdateBooking(
-    bookingId: string,
-    status: "COMPLETED" | "CANCELLED"
-  ) {
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/bookings/${bookingId}`, {
+      const res = await fetch(`/api/bookings/${session.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
       });
       if (!res.ok) {
-        const d = await res.json();
-        throw new Error(d.error ?? "Gagal update booking.");
+        const data = (await res.json()) as { error?: string };
+        throw new Error(data.error ?? "Gagal memperbarui sesi.");
       }
       router.refresh();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Error.");
+      setErrors((prev) => ({
+        ...prev,
+        [session.id]: err instanceof Error ? err.message : "Gagal memperbarui sesi.",
+      }));
     } finally {
-      setBusy(false);
+      setBusyId(null);
     }
   }
 
-  return (
-    <div className="space-y-8">
-      {message && (
-        <div
-          role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
-        >
-          {message}
+  function sessionRow(session: TrainerSession, canComplete: boolean, showDate = false) {
+    const highlighted = session.id === grouped.highlightId;
+    const busy = busyId === session.id;
+    return (
+      <li
+        key={session.id}
+        className={cn(
+          "rounded-xl border p-4",
+          highlighted ? "border-emerald-400 bg-emerald-50" : "border-slate-200 bg-white"
+        )}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            {showDate && (
+              <p className="text-xs font-semibold capitalize text-amber-700">
+                {dayLabel.format(new Date(session.sessionStart))}
+              </p>
+            )}
+            <p className="text-sm font-semibold text-slate-600">
+              {formatJakartaTime(session.sessionStart)}–{formatJakartaTime(session.sessionEnd)} WIB
+              {highlighted && <span className="ml-2 text-emerald-700">· Berikutnya</span>}
+            </p>
+            <p className="truncate text-base font-bold text-slate-900">{session.memberName}</p>
+            {session.notes && <p className="mt-1 text-xs text-slate-500">Catatan: {session.notes}</p>}
+          </div>
+          {session.status === "COMPLETED" ? (
+            <Badge tone="sky">{SESSION_STATUS_LABEL.COMPLETED}</Badge>
+          ) : (
+            <div className="flex items-center gap-1">
+              {canComplete && (
+                <Button disabled={busy} onClick={() => void updateSession(session, "COMPLETED")}>
+                  Selesai
+                </Button>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void updateSession(session, "CANCELLED")}
+                className="min-h-[44px] rounded-lg px-3 text-xs font-medium text-slate-500 underline-offset-2 hover:text-rose-700 hover:underline disabled:opacity-50"
+              >
+                Batalkan
+              </button>
+            </div>
+          )}
         </div>
+        {errors[session.id] && (
+          <p role="alert" className="mt-2 text-sm text-rose-700">
+            {errors[session.id]}
+          </p>
+        )}
+      </li>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <h2 className="text-lg font-bold text-slate-900">
+          Hari ini · <span className="capitalize">{dayLabel.format(new Date(nowIso))}</span>
+        </h2>
+        {grouped.today.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">Tidak ada sesi hari ini.</p>
+        ) : (
+          <ul className="mt-4 space-y-3">
+            {grouped.today.map((s) => sessionRow(s, true))}
+          </ul>
+        )}
+      </Card>
+
+      {grouped.overdue.length > 0 && (
+        <Card className="border-amber-200">
+          <h2 className="text-lg font-bold text-slate-900">Belum ditandai selesai</h2>
+          <p className="mt-1 text-xs text-slate-500">Sesi hari sebelumnya yang masih terjadwal.</p>
+          <ul className="mt-4 space-y-3">
+            {grouped.overdue.map((s) => sessionRow(s, true, true))}
+          </ul>
+        </Card>
       )}
 
       <Card>
-        <h2 className="text-lg font-bold text-slate-900">
-          Daftar Sesi Member
-        </h2>
-        <div className="mt-4 space-y-3">
-          {bookings.length === 0 ? (
-            <p className="text-sm text-slate-500">Belum ada sesi terjadwal.</p>
-          ) : (
-            bookings.map((b) => (
-              <div
-                key={b.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-900">{b.memberName}</span>
-                    <Badge
-                      tone={
-                        b.status === "CONFIRMED"
-                          ? "emerald"
-                          : b.status === "COMPLETED"
-                            ? "sky"
-                            : "amber"
-                      }
-                    >
-                      {b.status}
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-600">
-                    {formatJakartaDateTime(b.sessionStart)} —{" "}
-                    {formatJakartaDateTime(b.sessionEnd)}
-                  </p>
-                  {b.notes && (
-                    <p className="mt-1 text-xs text-slate-500">Catatan: {b.notes}</p>
-                  )}
-                </div>
-
-                {b.status === "CONFIRMED" && (
-                  <div className="flex gap-2">
-                    <Button
-                      disabled={busy}
-                      onClick={() => void handleUpdateBooking(b.id, "COMPLETED")}
-                    >
-                      Tandai Selesai
-                    </Button>
-                    <Button
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => void handleUpdateBooking(b.id, "CANCELLED")}
-                    >
-                      Batalkan
-                    </Button>
-                  </div>
-                )}
-              </div>
-            ))
-          )}
-        </div>
+        <h2 className="text-lg font-bold text-slate-900">Mendatang (7 hari)</h2>
+        {grouped.upcoming.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">Belum ada sesi terjadwal.</p>
+        ) : (
+          <div className="mt-4 space-y-4">
+            {grouped.upcoming.map((group) => (
+              <section key={group.date} aria-label={group.date}>
+                <h3 className="mb-2 text-sm font-semibold capitalize text-slate-600">
+                  {dayLabel.format(parseJakartaDateTime(group.date, "12:00"))}
+                </h3>
+                <ul className="space-y-3">
+                  {group.sessions.map((s) => sessionRow(s, false))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <h2 className="text-lg font-bold text-slate-900">
-            Jadwal Rutin Mingguan (WIB)
-          </h2>
-          <form onSubmit={handleSaveSchedule} className="mt-4 space-y-3">
-            {schedules.map((row, idx) => (
-              <div key={idx} className="grid grid-cols-3 gap-2 items-center">
-                <select
-                  aria-label={`Hari baris ${idx + 1}`}
-                  value={row.dayOfWeek}
-                  onChange={(e) => {
-                    const next = [...schedules];
-                    next[idx] = { ...row, dayOfWeek: Number(e.target.value) };
-                    setSchedules(next);
-                  }}
-                  className="min-h-[44px] rounded-lg border border-slate-300 px-2 text-sm"
-                >
-                  {DAY_NAMES.map((name, dayIdx) => (
-                    <option key={dayIdx} value={dayIdx}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-                <Input
-                  type="time"
-                  aria-label={`Jam mulai baris ${idx + 1}`}
-                  value={row.startTime}
-                  onChange={(e) => {
-                    const next = [...schedules];
-                    next[idx] = { ...row, startTime: e.target.value };
-                    setSchedules(next);
-                  }}
-                />
-                <Input
-                  type="time"
-                  aria-label={`Jam selesai baris ${idx + 1}`}
-                  value={row.endTime}
-                  onChange={(e) => {
-                    const next = [...schedules];
-                    next[idx] = { ...row, endTime: e.target.value };
-                    setSchedules(next);
-                  }}
-                />
+      <Card>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-bold text-slate-900">Jadwal kerja saya</h2>
+          <span className="text-xs text-slate-500">Diatur oleh admin</span>
+        </div>
+        {schedules.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">Belum ada jam kerja. Hubungi admin.</p>
+        ) : (
+          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+            {WEEK_ORDER.filter((d) => schedules.some((s) => s.dayOfWeek === d)).map((d) => (
+              <div key={d} className="contents">
+                <dt className="font-semibold text-slate-700">{DAY_NAMES[d]}</dt>
+                <dd className="text-slate-600">
+                  {schedules
+                    .filter((s) => s.dayOfWeek === d)
+                    .map((s) => `${s.startTime}–${s.endTime}`)
+                    .join(", ")}
+                </dd>
               </div>
             ))}
+          </dl>
+        )}
 
-            <div className="flex flex-wrap gap-2 pt-2">
-              <Button
-                variant="outline"
-                onClick={() =>
-                  setSchedules((prev) => [
-                    ...prev,
-                    { dayOfWeek: 1, startTime: "08:00", endTime: "17:00" },
-                  ])
-                }
-              >
-                + Tambah Hari
-              </Button>
-              <Button type="submit" disabled={busy}>
-                Simpan Jadwal
-              </Button>
-            </div>
-          </form>
-        </Card>
-
-        <Card>
-          <h2 className="text-lg font-bold text-slate-900">
-            Blokir Waktu / Cuti (TrainerTimeOff)
-          </h2>
-          <form onSubmit={handleAddTimeOff} className="mt-4 space-y-4">
-            <div>
-              <Label htmlFor="timeoff-start">Mulai Cuti (WIB)</Label>
-              <Input
-                id="timeoff-start"
-                type="datetime-local"
-                required
-                value={timeOffStart}
-                onChange={(e) => setTimeOffStart(e.target.value)}
-              />
-            </div>
-            <div>
-              <Label htmlFor="timeoff-end">Selesai Cuti (WIB)</Label>
-              <Input
-                id="timeoff-end"
-                type="datetime-local"
-                required
-                value={timeOffEnd}
-                onChange={(e) => setTimeOffEnd(e.target.value)}
-              />
-            </div>
-            <div>
-              <Label htmlFor="timeoff-reason">Alasan (Opsional)</Label>
-              <Input
-                id="timeoff-reason"
-                type="text"
-                value={timeOffReason}
-                onChange={(e) => setTimeOffReason(e.target.value)}
-              />
-            </div>
-            <Button type="submit" disabled={busy}>
-              Simpan Blokir Waktu
-            </Button>
-          </form>
-        </Card>
-      </div>
+        <h3 className="mt-5 text-sm font-bold text-slate-900">Cuti</h3>
+        {timeOffs.length === 0 ? (
+          <p className="mt-1 text-sm text-slate-500">Tidak ada cuti terjadwal.</p>
+        ) : (
+          <ul className="mt-2 space-y-1 text-sm text-slate-600">
+            {timeOffs.map((t) => (
+              <li key={t.id}>
+                {formatJakartaDateTime(t.startAt)} – {formatJakartaDateTime(t.endAt)}
+                {t.reason && <span className="text-slate-500"> · {t.reason}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </div>
   );
 }

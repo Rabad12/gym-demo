@@ -35,12 +35,13 @@ export default function LoginPage() {
 
       await fetch("/api/auth/sync", { method: "POST" });
 
-      // Admin langsung masuk ke panel operasional.
+      // Setiap role langsung ke halaman kerjanya.
       const me = await fetch("/api/auth/me")
         .then((r) => (r.ok ? (r.json() as Promise<{ user?: { role?: string } }>) : null))
         .catch(() => null);
 
-      router.push(me?.user?.role === "ADMIN" ? "/admin" : "/dashboard");
+      const role = me?.user?.role;
+      router.push(role === "ADMIN" ? "/admin" : role === "TRAINER" ? "/trainer" : "/dashboard");
       router.refresh();
     } catch (err) {
       setError(

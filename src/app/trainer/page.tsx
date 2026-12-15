@@ -5,37 +5,49 @@ import { TrainerWorkspace } from "@/components/dashboard/TrainerWorkspace";
 import { Card } from "@/components/ui/primitives";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { startOfJakartaDay } from "@/lib/timezone";
+import { groupTrainerSessions } from "@/lib/trainer-sessions";
 
 export const dynamic = "force-dynamic";
+
+const DAY_MS = 86_400_000;
 
 export default async function TrainerPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (user.role !== Role.TRAINER && user.role !== Role.ADMIN) {
-    redirect("/dashboard");
-  }
+  if (user.role === Role.ADMIN) redirect("/admin");
+  if (user.role !== Role.TRAINER) redirect("/dashboard");
 
-  const profile = await prisma.trainerProfile.findFirst({
-    where: user.role === Role.TRAINER ? { userId: user.id } : undefined,
+  const now = new Date();
+  const dayStart = startOfJakartaDay(now);
+
+  const profile = await prisma.trainerProfile.findUnique({
+    where: { userId: user.id },
     include: {
-      schedules: { orderBy: { dayOfWeek: "asc" } },
+      schedules: { orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }] },
+      timeOffs: { where: { endAt: { gt: now } }, orderBy: { startAt: "asc" } },
       bookings: {
-        include: { member: { select: { fullName: true, email: true } } },
-        orderBy: { sessionStart: "desc" },
-        take: 40,
+        where: {
+          OR: [
+            // CONFIRMED from any past day stays visible until marked done.
+            { status: "CONFIRMED", sessionStart: { lt: new Date(dayStart.getTime() + 8 * DAY_MS) } },
+            {
+              status: "COMPLETED",
+              sessionStart: { gte: dayStart, lt: new Date(dayStart.getTime() + DAY_MS) },
+            },
+          ],
+        },
+        include: { member: { select: { fullName: true } } },
+        orderBy: { sessionStart: "asc" },
       },
     },
   });
 
   return (
     <div className="min-h-screen flex flex-col">
-      <Navbar
-        user={{ id: user.id, fullName: user.fullName, role: user.role }}
-      />
-      <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 space-y-6">
-        <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
-          Workspace Personal Trainer
-        </h1>
+      <Navbar user={{ id: user.id, fullName: user.fullName, role: user.role }} />
+      <main id="main-content" className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 space-y-6">
+        <h1 className="sr-only">Workspace Trainer</h1>
         {!profile ? (
           <Card>
             <p className="text-sm text-slate-600">
@@ -44,20 +56,28 @@ export default async function TrainerPage() {
           </Card>
         ) : (
           <TrainerWorkspace
-            trainerId={profile.id}
-            initialSchedules={profile.schedules.map((s) => ({
+            nowIso={now.toISOString()}
+            grouped={groupTrainerSessions(
+              profile.bookings.map((b) => ({
+                id: b.id,
+                memberName: b.member.fullName,
+                sessionStart: b.sessionStart.toISOString(),
+                sessionEnd: b.sessionEnd.toISOString(),
+                status: b.status as "CONFIRMED" | "COMPLETED",
+                notes: b.notes,
+              })),
+              now
+            )}
+            schedules={profile.schedules.map((s) => ({
               dayOfWeek: s.dayOfWeek,
               startTime: s.startTime,
               endTime: s.endTime,
             }))}
-            bookings={profile.bookings.map((b) => ({
-              id: b.id,
-              memberName: b.member.fullName,
-              memberEmail: b.member.email,
-              sessionStart: b.sessionStart.toISOString(),
-              sessionEnd: b.sessionEnd.toISOString(),
-              status: b.status,
-              notes: b.notes,
+            timeOffs={profile.timeOffs.map((t) => ({
+              id: t.id,
+              startAt: t.startAt.toISOString(),
+              endAt: t.endAt.toISOString(),
+              reason: t.reason,
             }))}
           />
         )}

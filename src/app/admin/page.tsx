@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
 import { AdminOperations } from "@/components/admin/AdminOperations";
+import { AdminTrainerSchedule } from "@/components/admin/AdminTrainerSchedule";
 import { Card } from "@/components/ui/primitives";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -27,6 +28,9 @@ export default async function AdminPage() {
     plans,
     contents,
     users,
+    trainers,
+    refunds,
+    trainerSchedules,
   ] = await Promise.all([
     prisma.userMembership.count({
       where: { status: "ACTIVE", endDate: { gte: now } },
@@ -45,9 +49,27 @@ export default async function AdminPage() {
     prisma.landingContent.findMany({ orderBy: { sectionKey: "asc" } }),
     prisma.user.findMany({
       where: { deletedAt: null },
-      include: { trainerProfile: true },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.trainerProfile.findMany({
+      where: { user: { deletedAt: null } },
+      include: { user: { select: { fullName: true, email: true } } },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.payment.findMany({
+      where: { status: "REFUND_NEEDED" },
+      include: { user: { select: { fullName: true, email: true } } },
       orderBy: { createdAt: "desc" },
       take: 50,
+    }),
+    prisma.trainerProfile.findMany({
+      where: { user: { deletedAt: null } },
+      include: {
+        user: { select: { fullName: true } },
+        schedules: { orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }] },
+        timeOffs: { where: { endAt: { gt: now } }, orderBy: { startAt: "asc" } },
+      },
+      orderBy: { user: { fullName: "asc" } },
     }),
   ]);
 
@@ -101,6 +123,28 @@ export default async function AdminPage() {
           </Card>
         </div>
 
+        {refunds.length > 0 && (
+          <Card className="space-y-3 border-rose-200">
+            <h2 className="text-lg font-bold text-rose-700">Perlu refund manual ({refunds.length})</h2>
+            <p className="text-sm text-slate-600">
+              Pembayaran ini sudah masuk, tapi sesi atau membership-nya tidak bisa dipakai. Refund lewat dashboard Midtrans.
+            </p>
+            <ul className="divide-y divide-slate-200 text-sm">
+              {refunds.map((p) => (
+                <li key={p.id} className="flex flex-wrap justify-between gap-2 py-2">
+                  <span className="font-semibold text-slate-900">
+                    {p.user.fullName}{" "}
+                    <span className="font-normal text-slate-500">({p.user.email})</span>
+                  </span>
+                  <span className="text-slate-700">
+                    {p.orderId} · {formatRupiah(Number(p.amount))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
         <AdminOperations
           plans={plans.map((p) => ({
             id: p.id,
@@ -122,7 +166,34 @@ export default async function AdminPage() {
             fullName: u.fullName,
             email: u.email,
             role: u.role,
-            hasTrainerProfile: Boolean(u.trainerProfile),
+          }))}
+          trainers={trainers.map((t) => ({
+            id: t.id,
+            fullName: t.user.fullName,
+            email: t.user.email,
+            specialization: t.specialization,
+            bio: t.bio,
+            hourlyRate: Number(t.hourlyRate),
+            photoUrl: t.photoUrl,
+            isAvailable: t.isAvailable,
+          }))}
+        />
+
+        <AdminTrainerSchedule
+          trainers={trainerSchedules.map((t) => ({
+            id: t.id,
+            fullName: t.user.fullName,
+            schedules: t.schedules.map((s) => ({
+              dayOfWeek: s.dayOfWeek,
+              startTime: s.startTime,
+              endTime: s.endTime,
+            })),
+            timeOffs: t.timeOffs.map((o) => ({
+              id: o.id,
+              startAt: o.startAt.toISOString(),
+              endAt: o.endAt.toISOString(),
+              reason: o.reason,
+            })),
           }))}
         />
       </main>

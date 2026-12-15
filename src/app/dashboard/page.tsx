@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CalendarCheck, Shield, Wrench } from "lucide-react";
+import { Shield, Wrench } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { DynamicQrCard } from "@/components/dashboard/DynamicQrCard";
 import { MembershipSection } from "@/components/dashboard/MembershipSection";
@@ -29,6 +29,10 @@ export default async function DashboardPage({
   const user = await getCurrentUser();
   if (!user) {
     redirect("/login");
+  }
+  // Trainers are staff: their home is the trainer workspace, not the member area.
+  if (user.role === "TRAINER") {
+    redirect("/trainer");
   }
 
   const resolvedSearch = await searchParams;
@@ -111,15 +115,6 @@ export default async function DashboardPage({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {(user.role === "TRAINER" || user.role === "ADMIN") && (
-              <Link
-                href="/trainer"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-              >
-                <CalendarCheck className="h-4 w-4" aria-hidden="true" />
-                Workspace Trainer
-              </Link>
-            )}
             {user.role === "ADMIN" && (
               <>
                 <Link
@@ -207,13 +202,14 @@ export default async function DashboardPage({
           </div>
         </div>
 
-        {/* Trainer Booking Section */}
+        {/* Trainer Booking Section (trainers are redirected above) */}
         <TrainerBookingSection
           trainers={trainers.map((t) => ({
             id: t.id,
             fullName: t.user.fullName,
             specialization: t.specialization,
             hourlyRate: Number(t.hourlyRate),
+            photoUrl: t.photoUrl,
           }))}
           bookings={bookings.map((b) => ({
             id: b.id,

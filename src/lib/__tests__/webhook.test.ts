@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const tx = {
-  payment: { findUnique: vi.fn(), update: vi.fn() },
+  payment: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   userMembership: { findFirst: vi.fn(), update: vi.fn() },
   trainerBooking: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
 };
@@ -43,6 +43,7 @@ describe("processPaymentWebhook (PRD Epic 4)", () => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
     tx.payment.update.mockResolvedValue({ id: "pay-1", status: "PAID" });
+    tx.payment.updateMany.mockResolvedValue({ count: 1 });
   });
 
   it("revives a cancelled booking when its late payment arrives and the slot is free", async () => {
@@ -64,6 +65,7 @@ describe("processPaymentWebhook (PRD Epic 4)", () => {
     await processPaymentWebhook(paidEvent);
 
     expect(tx.trainerBooking.update).not.toHaveBeenCalled();
+    expect(tx.payment.update).toHaveBeenCalledWith({ where: { id: "pay-1" }, data: { status: "REFUND_NEEDED" } });
     expect(console.error).toHaveBeenCalledWith(
       expect.stringContaining("REFUND NEEDED")
     );
@@ -85,6 +87,16 @@ describe("processPaymentWebhook (PRD Epic 4)", () => {
     expect(console.error).toHaveBeenCalledWith(
       expect.stringContaining("REFUND NEEDED")
     );
+  });
+
+  it("does nothing when another copy of the notification already claimed the payment", async () => {
+    tx.payment.findUnique.mockResolvedValue(bookingPayment("PENDING_PAYMENT"));
+    tx.payment.updateMany.mockResolvedValue({ count: 0 });
+
+    const result = await processPaymentWebhook(paidEvent);
+
+    expect(result.alreadyProcessed).toBe(true);
+    expect(tx.trainerBooking.update).not.toHaveBeenCalled();
   });
 
   it("ignores a repeated notification for an already paid payment", async () => {

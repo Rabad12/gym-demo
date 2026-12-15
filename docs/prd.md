@@ -85,7 +85,7 @@ Dokumen ini mengunci keputusan arsitektur dari hasil review [plangymdemo.md](fil
 
 - **FR-4.1**: Satu `UserMembership` atau `TrainerBooking` dapat memiliki **lebih dari satu** percobaan `Payment` (relasi `1:N` dari entitas transaksi ke `Payment`) sehingga jika pembayaran pertama `FAILED` atau `EXPIRED`, user bisa membuat transaksi pembayaran baru tanpa error duplikat.
 - **FR-4.2**: Setiap pembuatan pembayaran menghasilkan `orderId` / `idempotencyKey` unik sebelum memanggil API Midtrans/Xendit.
-- **FR-4.3**: Endpoint webhook memvalidasi tanda tangan kriptografi (*signature key* Midtrans / *callback token* Xendit). Request dengan signature tidak valid wajib ditolak (`401/403`).
+- **FR-4.3**: Webhook tidak memercayai isi notifikasi: status diambil ulang dari API status Midtrans (`GET /v2/{order_id}/status`, autentikasi server key). Order yang tidak dikenal Midtrans ditolak (`404`). (Xendit: *callback token*.)
 - **FR-4.4**: Pemrosesan webhook bersifat **idempoten** di dalam `prisma.$transaction`:
   - Jika `Payment.status` sudah `PAID`, webhook ulang diabaikan dengan aman (`200 OK`).
   - Jika `PAID`, simpan `paidAt`, `paymentMethod`, `rawPayload`, lalu aktifkan `UserMembership` atau konfirmasi `TrainerBooking` dalam transaksi atomik yang sama.
@@ -171,7 +171,7 @@ Dibandingkan skema awal pada [plangymdemo.md](file:///D:/CODING/gym-demo/docs/pl
 2. Server membuat record bisnis (`PENDING` / `PENDING_PAYMENT`) dan record `Payment` (`UNPAID`) + `orderId` unik -&gt; memanggil API Midtrans untuk membuat transaksi/Snap token.
 3. Member membayar via QRIS / VA / E-Wallet.
 4. Midtrans mengirim webhook ke `/api/webhooks/midtrans`.
-5. Server memverifikasi signature -&gt; dalam transaksi Prisma memverifikasi idempotensi -&gt; mengubah `Payment` ke `PAID` -&gt; mengaktifkan `UserMembership` atau mengonfirmasi `TrainerBooking`.
+5. Server mengambil status asli dari API Midtrans -&gt; dalam transaksi Prisma memverifikasi idempotensi -&gt; mengubah `Payment` ke `PAID` -&gt; mengaktifkan `UserMembership` atau mengonfirmasi `TrainerBooking`.
 
 ### B. Alur Absensi QR Dinamis
 
@@ -202,7 +202,7 @@ Dibandingkan skema awal pada [plangymdemo.md](file:///D:/CODING/gym-demo/docs/pl
 
 - [x] **Autentikasi**: User bisa register/login via Supabase Auth dan otomatis tersinkron ke `public.users` tanpa menyimpan `passwordHash` di Prisma.
 - [x] **Landing Page**: Seluruh data paket, trainer, dan banner promo di `/` berasal dari database dan dapat diubah oleh Admin.
-- [x] **Pembayaran & Retry**: Webhook Midtrans terverifikasi signature-nya, aman terhadap pengiriman ganda (*idempotent*), dan user dapat melakukan percobaan bayar ulang jika transaksi sebelumnya gagal/kedaluwarsa.
+- [x] **Pembayaran & Retry**: Status webhook Midtrans diverifikasi ulang ke API Midtrans, aman terhadap pengiriman ganda (*idempotent*), dan user dapat melakukan percobaan bayar ulang jika transaksi sebelumnya gagal/kedaluwarsa.
 - [x] **Absensi QR**: Screenshot QR berusia > 60 detik atau QR yang sudah dipakai ulang ditolak; check-in memvalidasi `endDate >= now()` secara *real-time*.
 - [x] **Booking Anti-Bentrok**: Dua request paralel pada trainer dan jam yang sama tidak pernah menghasilkan dua booking aktif/pending di database.
 - [x] **Audit Keuangan**: Penghapusan (soft-delete) akun user tidak menghapus catatan `Payment` historis.

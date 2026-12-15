@@ -2,13 +2,17 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
-import { createMidtransCheckout } from "@/lib/payment/midtrans";
+import { ClientError } from "@/lib/errors";
+import { newOrderId, openCheckout } from "@/lib/payment/checkout";
 import { prisma } from "@/lib/prisma";
 
 const retrySchema = z.object({
   referenceType: z.enum(["MEMBERSHIP", "TRAINER_BOOKING"]),
   referenceId: z.string().uuid(),
 });
+
+// Order tanpa halaman bayar yang baru dibuat dianggap masih disiapkan oleh request lain.
+const PREPARING_WINDOW_MS = 30_000;
 
 export async function POST(req: Request) {
   try {
@@ -55,76 +59,83 @@ export async function POST(req: Request) {
       itemName = `Sesi PT ${booking.trainer.user.fullName}`;
     }
 
-    // An order whose payment page is still open is reused, so the member can never pay twice.
-    const openPayment = await prisma.payment.findFirst({
-      where: {
-        userId: user.id,
-        status: "UNPAID",
-        expiresAt: { gt: new Date() },
-        checkoutUrl: { not: null },
-        ...(referenceType === "MEMBERSHIP"
-          ? { userMembershipId: referenceId }
-          : { trainerBookingId: referenceId }),
-      },
-      orderBy: { createdAt: "desc" },
+    const reference =
+      referenceType === "MEMBERSHIP"
+        ? { userMembershipId: referenceId }
+        : { trainerBookingId: referenceId };
+
+    // One transaction per reference: touching the reference row makes concurrent
+    // retries (double click) wait, so only one of them creates an order.
+    const outcome = await prisma.$transaction(async (tx) => {
+      if (referenceType === "MEMBERSHIP") {
+        await tx.userMembership.update({
+          where: { id: referenceId },
+          data: { updatedAt: new Date() },
+        });
+      } else {
+        await tx.trainerBooking.update({
+          where: { id: referenceId },
+          data: { updatedAt: new Date() },
+        });
+      }
+
+      const open = await tx.payment.findFirst({
+        where: {
+          userId: user.id,
+          status: "UNPAID",
+          expiresAt: { gt: new Date() },
+          ...reference,
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      // An order whose payment page is still open is reused, so the member can never pay twice.
+      if (open?.checkoutUrl) return { kind: "reuse" as const, payment: open };
+      if (open && Date.now() - open.createdAt.getTime() < PREPARING_WINDOW_MS) {
+        throw new ClientError("Pembayaran sedang disiapkan. Coba lagi beberapa detik.", 409);
+      }
+
+      // Save the payment before opening a payment page, so every payment Midtrans takes has a row.
+      const payment = await tx.payment.create({
+        data: {
+          userId: user.id,
+          referenceType,
+          ...reference,
+          amount,
+          orderId: newOrderId(referenceType === "MEMBERSHIP" ? "MEM" : "TRB"),
+          idempotencyKey: crypto.randomUUID(),
+          status: "UNPAID",
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        },
+      });
+      return { kind: "created" as const, payment };
     });
-    if (openPayment) {
+
+    if (outcome.kind === "reuse") {
+      const open = outcome.payment;
       return NextResponse.json({
-        payment: openPayment,
+        payment: open,
         checkout: {
           gateway: "midtrans",
           token: null,
-          redirectUrl: openPayment.checkoutUrl,
-          expiresAt: openPayment.expiresAt,
+          redirectUrl: open.checkoutUrl,
+          expiresAt: open.expiresAt,
         },
       });
     }
 
-    const prefix = referenceType === "MEMBERSHIP" ? "MEM" : "TRB";
-    const orderId = `${prefix}-${Date.now()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-
-    // Save the payment before opening a payment page, so every payment Midtrans takes has a row.
-    const payment = await prisma.payment.create({
-      data: {
-        userId: user.id,
-        referenceType,
-        userMembershipId: referenceType === "MEMBERSHIP" ? referenceId : null,
-        trainerBookingId:
-          referenceType === "TRAINER_BOOKING" ? referenceId : null,
-        amount,
-        orderId,
-        idempotencyKey: crypto.randomUUID(),
-        status: "UNPAID",
-        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
-      },
+    const { payment } = outcome;
+    const checkout = await openCheckout({
+      paymentId: payment.id,
+      orderId: payment.orderId,
+      amount,
+      itemName,
+      user,
+      onFailed: () =>
+        prisma.payment.update({
+          where: { id: payment.id },
+          data: { status: "FAILED" },
+        }),
     });
-
-    let checkout;
-    try {
-      checkout = await createMidtransCheckout({
-        orderId,
-        amount,
-        itemName,
-        customer: {
-          fullName: user.fullName,
-          email: user.email,
-          phoneNumber: user.phoneNumber,
-        },
-      });
-    } catch (gatewayError) {
-      await prisma.payment.update({
-        where: { id: payment.id },
-        data: { status: "FAILED" },
-      });
-      throw gatewayError;
-    }
-
-    if (checkout.redirectUrl) {
-      await prisma.payment.update({
-        where: { id: payment.id },
-        data: { checkoutUrl: checkout.redirectUrl },
-      });
-    }
 
     return NextResponse.json({ payment, checkout }, { status: 201 });
   } catch (err) {
