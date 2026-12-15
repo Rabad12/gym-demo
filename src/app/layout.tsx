@@ -1,10 +1,18 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   display: "swap",
+  variable: "--font-sans",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  display: "swap",
+  variable: "--font-mono",
 });
 
 export const metadata: Metadata = {
@@ -22,7 +30,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={plusJakarta.className}>
+    <html
+      lang="id"
+      className={`${plusJakarta.className} ${plusJakarta.variable} ${jetbrainsMono.variable} scroll-smooth`}
+    >
       <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
         <a href="#main-content" className="skip-link visually-hidden">
           Lewati ke konten utama

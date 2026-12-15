@@ -11,6 +11,7 @@ const updatePlanSchema = z.object({
   price: z.coerce.number().positive().optional(),
   durationDays: z.coerce.number().int().positive().optional(),
   isActive: z.boolean().optional(),
+  isPopular: z.boolean().optional(),
 });
 
 export async function PATCH(
@@ -22,9 +23,7 @@ export async function PATCH(
     const { id } = await context.params;
     const body = updatePlanSchema.parse(await req.json());
 
-    const plan = await prisma.membershipPlan.update({
-      where: { id },
-      data: {
+    const data = {
         ...(body.name !== undefined ? { name: body.name.trim() } : {}),
         ...(body.description !== undefined
           ? { description: body.description?.trim() || null }
@@ -34,8 +33,19 @@ export async function PATCH(
           ? { durationDays: body.durationDays }
           : {}),
         ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
-      },
-    });
+        ...(body.isPopular !== undefined ? { isPopular: body.isPopular } : {}),
+    };
+
+    // Hanya satu paket yang boleh populer: lepas yang lama dalam transaksi yang sama.
+    const plan = body.isPopular
+      ? await prisma.$transaction(async (tx) => {
+          await tx.membershipPlan.updateMany({
+            where: { isPopular: true, NOT: { id } },
+            data: { isPopular: false },
+          });
+          return tx.membershipPlan.update({ where: { id }, data });
+        })
+      : await prisma.membershipPlan.update({ where: { id }, data });
 
     return NextResponse.json({ plan });
   } catch (err) {

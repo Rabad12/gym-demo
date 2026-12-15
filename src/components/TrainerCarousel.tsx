@@ -3,7 +3,7 @@
 import { Children, useEffect, useRef, useState, type ReactNode } from "react";
 
 const SPEED_PX_PER_MS = 0.04; // ~40px per detik, gerak perlahan dan terus-menerus
-const MAX_STATIC = 3; // sampai 3 trainer tampil sebagai grid biasa, tanpa slider
+const MAX_STATIC = 4; // sampai 4 trainer tampil sebagai grid biasa, tanpa slider
 
 // Trainer > 3: marquee tanpa henti. Daftar disalin dua kali, posisi digeser
 // dengan transform tiap frame, dan saat mencapai salinan kedua posisinya
@@ -44,7 +44,9 @@ export function TrainerCarousel({
   }, [loop, paused, count]);
 
   if (!loop) {
-    return <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{children}</div>;
+    const gridCols =
+      count === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-2 lg:grid-cols-3";
+    return <div className={`grid gap-6 items-stretch ${gridCols}`}>{children}</div>;
   }
 
   const items = Children.toArray(children);
@@ -52,7 +54,6 @@ export function TrainerCarousel({
 
   return (
     <div
-      className="mt-8"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -64,7 +65,7 @@ export function TrainerCarousel({
             <div
               key={i}
               inert={i >= items.length}
-              className="flex w-64 shrink-0 [&>*]:w-full"
+              className="flex w-72 shrink-0 [&>*]:w-full"
             >
               {child}
             </div>

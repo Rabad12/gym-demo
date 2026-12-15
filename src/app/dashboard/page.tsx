@@ -28,7 +28,7 @@ export default async function DashboardPage({
 }) {
   const user = await getCurrentUser();
   if (!user) {
-    redirect("/login");
+    redirect("/auth/signout");
   }
   // Trainers are staff: their home is the trainer workspace, not the member area.
   if (user.role === "TRAINER") {

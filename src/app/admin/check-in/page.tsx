@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminCheckInPage() {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/auth/signout");
   if (user.role !== Role.ADMIN) redirect("/dashboard");
 
   const recentAttendances = await prisma.attendance.findMany({

@@ -14,7 +14,7 @@ const DAY_MS = 86_400_000;
 
 export default async function TrainerPage() {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/auth/signout");
   if (user.role === Role.ADMIN) redirect("/admin");
   if (user.role !== Role.TRAINER) redirect("/dashboard");
 
