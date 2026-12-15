@@ -10,6 +10,8 @@ export interface WebhookProcessResult {
   status: string;
 }
 
+const DONE_STATUSES = ["PAID", "REFUND_NEEDED"] as const;
+
 /**
  * Idempotent atomic payment processor (PRD Epic 4 FR-4.4).
  * Uses a single Prisma transaction to update Payment + Membership/Booking cleanly.
@@ -28,12 +30,13 @@ export async function processPaymentWebhook(
       },
     });
 
+    // Unknown order: answer 200 (handled: false) so Midtrans does not keep retrying.
     if (!payment) {
-      throw new Error(`Payment tidak ditemukan untuk orderId=${event.orderId}`);
+      console.error(`[webhook] Payment tidak ditemukan untuk orderId=${event.orderId}`);
+      return { handled: false, alreadyProcessed: false, paymentId: "", status: "" };
     }
 
-    // Idempotency guard: if already PAID, ignore repeated gateway notifications safely.
-    if (payment.status === "PAID") {
+    if (DONE_STATUSES.includes(payment.status as (typeof DONE_STATUSES)[number])) {
       return {
         handled: true,
         alreadyProcessed: true,
@@ -42,8 +45,10 @@ export async function processPaymentWebhook(
       };
     }
 
-    const updatedPayment = await tx.payment.update({
-      where: { id: payment.id },
+    // Claim the row with a conditional update. Two copies of the same notification
+    // racing each other: the second one finds count 0 and stops here.
+    const claimed = await tx.payment.updateMany({
+      where: { id: payment.id, status: { notIn: [...DONE_STATUSES] } },
       data: {
         status: event.mappedStatus,
         paymentGatewayId:
@@ -56,6 +61,17 @@ export async function processPaymentWebhook(
         rawPayload: event.rawPayload as Prisma.InputJsonValue,
       },
     });
+    if (claimed.count === 0) {
+      return {
+        handled: true,
+        alreadyProcessed: true,
+        paymentId: payment.id,
+        status: payment.status,
+      };
+    }
+
+    // Set when money came in but the membership/booking cannot use it.
+    let needsRefund = false;
 
     if (event.mappedStatus === "PAID") {
       const now = new Date();
@@ -65,6 +81,7 @@ export async function processPaymentWebhook(
       if (payment.referenceType === "MEMBERSHIP" && membership) {
         if (membership.status === "ACTIVE") {
           // A second payment for the same membership (e.g. old + retry page both paid).
+          needsRefund = true;
           console.error(
             `[webhook] REFUND NEEDED: membership ${membership.id} already active, extra payment orderId=${event.orderId}`
           );
@@ -123,6 +140,7 @@ export async function processPaymentWebhook(
             data: { status: "CONFIRMED", holdExpiresAt: null },
           });
         } else {
+          needsRefund = true;
           console.error(
             `[webhook] REFUND NEEDED: booking ${booking.id} is ${booking.status}, payment orderId=${event.orderId}`
           );
@@ -145,11 +163,19 @@ export async function processPaymentWebhook(
       }
     }
 
+    if (needsRefund) {
+      // Admin sees these on the dashboard and refunds them in the Midtrans dashboard.
+      await tx.payment.update({
+        where: { id: payment.id },
+        data: { status: "REFUND_NEEDED" },
+      });
+    }
+
     return {
       handled: true,
       alreadyProcessed: false,
-      paymentId: updatedPayment.id,
-      status: updatedPayment.status,
+      paymentId: payment.id,
+      status: needsRefund ? "REFUND_NEEDED" : event.mappedStatus,
     };
   });
 }

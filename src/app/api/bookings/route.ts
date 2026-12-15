@@ -4,7 +4,7 @@ import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
 import { validateBookingAgainstSchedule } from "@/lib/booking";
 import { BOOKING_HOLD_MINUTES } from "@/lib/env";
-import { createMidtransCheckout } from "@/lib/payment/midtrans";
+import { newOrderId, openCheckout } from "@/lib/payment/checkout";
 import { prisma } from "@/lib/prisma";
 
 const createBookingSchema = z.object({
@@ -67,7 +67,7 @@ export async function POST(req: Request) {
     const amount = Math.round(
       Number(trainer.hourlyRate) * validation.durationHours
     );
-    const orderId = `TRB-${Date.now()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const orderId = newOrderId("TRB");
 
     // Acquire DB slot hold first; PostgreSQL EXCLUDE USING gist enforces anti-double-booking.
     const { booking, payment } = await prisma.$transaction(async (tx) => {
@@ -109,40 +109,24 @@ export async function POST(req: Request) {
       return { booking: createdBooking, payment: createdPayment };
     });
 
-    let checkout;
-    try {
-      checkout = await createMidtransCheckout({
-        orderId,
-        amount,
-        itemName: `Sesi PT ${trainer.user.fullName}`,
-        customer: {
-          fullName: member.fullName,
-          email: member.email,
-          phoneNumber: member.phoneNumber,
-        },
-      });
-    } catch (gatewayError) {
-      // Same as membership checkout: the hold is released and the order is marked failed.
-      await prisma.$transaction([
-        prisma.trainerBooking.update({
-          where: { id: booking.id },
-          data: { status: "CANCELLED" },
-        }),
-        prisma.payment.update({
-          where: { id: payment.id },
-          data: { status: "FAILED" },
-        }),
-      ]);
-      throw gatewayError;
-    }
-
-    if (checkout.redirectUrl) {
-      // Kept so "bayar ulang" reopens this page instead of opening a second order.
-      await prisma.payment.update({
-        where: { id: payment.id },
-        data: { checkoutUrl: checkout.redirectUrl },
-      });
-    }
+    const checkout = await openCheckout({
+      paymentId: payment.id,
+      orderId,
+      amount,
+      itemName: `Sesi PT ${trainer.user.fullName}`,
+      user: member,
+      onFailed: () =>
+        prisma.$transaction([
+          prisma.trainerBooking.update({
+            where: { id: booking.id },
+            data: { status: "CANCELLED" },
+          }),
+          prisma.payment.update({
+            where: { id: payment.id },
+            data: { status: "FAILED" },
+          }),
+        ]),
+    });
 
     return NextResponse.json({ booking, payment, checkout }, { status: 201 });
   } catch (err) {

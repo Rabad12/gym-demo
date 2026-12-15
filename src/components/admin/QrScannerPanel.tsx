@@ -172,9 +172,9 @@ export function QrScannerPanel({
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
+      <div className="space-y-6">
+        <div className="space-y-6">
+          <Card className="flex items-center justify-between gap-2">
             <h2 className="text-lg font-bold text-slate-900">
               Pemindai Kamera QR
             </h2>
@@ -189,26 +189,28 @@ export function QrScannerPanel({
                 Aktifkan Kamera
               </Button>
             )}
-          </div>
+          </Card>
 
-          <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-950 aspect-video flex items-center justify-center">
-            <video
-              ref={videoRef}
-              playsInline
-              muted
-              className={cameraOn ? "h-full w-full object-cover" : "hidden"}
-            />
-            {!cameraOn && (
-              <p className="text-sm text-slate-400 px-4 text-center">
-                Klik &quot;Aktifkan Kamera&quot; untuk memindai kartu QR member.
-              </p>
-            )}
-            <canvas ref={canvasRef} className="hidden" />
-          </div>
-        </Card>
+          <Card className="p-3">
+            <div className="relative mx-auto aspect-square h-[calc(100svh-14rem)] max-w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-950 flex items-center justify-center">
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                className={cameraOn ? "h-full w-full object-cover" : "hidden"}
+              />
+              {!cameraOn && (
+                <p className="text-sm text-slate-400 px-4 text-center">
+                  Klik &quot;Aktifkan Kamera&quot; untuk memindai kartu QR member.
+                </p>
+              )}
+              <canvas ref={canvasRef} className="hidden" />
+            </div>
+          </Card>
+        </div>
 
-        <Card className="space-y-4">
-          <h2 className="text-lg font-bold text-slate-900">
+        <Card className="space-y-3 p-4">
+          <h2 className="text-base font-bold text-slate-900">
             Verifikasi Manual Token JWT
           </h2>
           <p className="text-sm text-slate-600">

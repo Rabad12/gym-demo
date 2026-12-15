@@ -47,6 +47,7 @@ enum PaymentStatus {
   PAID
   FAILED
   EXPIRED
+  REFUND_NEEDED
 }
 
 // ==========================================

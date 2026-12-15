@@ -5,7 +5,7 @@ type ButtonVariant = "primary" | "secondary" | "outline" | "danger" | "ghost";
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm disabled:bg-emerald-300",
+    "bg-emerald-600 text-slate-900 hover:bg-emerald-700 shadow-sm disabled:bg-emerald-300",
   secondary:
     "bg-slate-900 text-white hover:bg-slate-800 shadow-sm disabled:bg-slate-400",
   outline:

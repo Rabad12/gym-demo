@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = {
   user: { findUnique: vi.fn() },
-  userMembership: { findMany: vi.fn(), findFirst: vi.fn() },
+  userMembership: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
   attendance: { create: vi.fn() },
   trainerBooking: { findUnique: vi.fn(), update: vi.fn() },
   trainerProfile: { findUnique: vi.fn() },

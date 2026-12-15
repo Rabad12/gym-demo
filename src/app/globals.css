@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+/* Tema KINETIC (ref: docs/example): aksen lime + hitam pekat.
+   Remap palet emerald & slate-900 supaya seluruh class lama ikut berubah. */
+@theme {
+  --color-emerald-50: #f8ffdb;
+  --color-emerald-100: #f0ffb8;
+  --color-emerald-200: #e4ff85;
+  --color-emerald-300: #d6f94d;
+  --color-emerald-600: #c6f500;
+  --color-emerald-700: #aed800;
+  --color-emerald-800: #4d6200;
+  --color-slate-900: #0d0d0d;
+}
+
 :root {
   color-scheme: light;
 }

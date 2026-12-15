@@ -1,3 +1,4 @@
+import { ClientError } from "../errors";
 import crypto from "crypto";
 import type { PaymentStatus } from "@prisma/client";
 import type {
@@ -151,7 +152,7 @@ export async function createMidtransCheckout(
   if (!response.ok) {
     const errorText = await response.text();
     console.error(`[midtrans] Snap error (${response.status}):`, errorText);
-    throw new Error("Gateway pembayaran sedang bermasalah. Silakan coba lagi.");
+    throw new ClientError("Gateway pembayaran sedang bermasalah. Silakan coba lagi.", 502);
   }
 
   const data = (await response.json()) as {

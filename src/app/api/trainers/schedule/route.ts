@@ -2,6 +2,7 @@ import { Role } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
+import { ClientError } from "@/lib/errors";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -35,7 +36,7 @@ async function resolveTrainerProfileId(
     where: { userId: actorId },
   });
   if (!profile) {
-    throw new Error("Profil trainer tidak ditemukan untuk akun ini.");
+    throw new ClientError("Profil trainer tidak ditemukan untuk akun ini.");
   }
   return profile.id;
 }
@@ -112,6 +113,25 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { error: "endAt harus setelah startAt." },
         { status: 400 }
+      );
+    }
+
+    // Jangan diam-diam membatalkan atau melewati booking yang sudah ada di jam cuti.
+    const clash = await prisma.trainerBooking.count({
+      where: {
+        trainerId,
+        sessionStart: { lt: endAt },
+        sessionEnd: { gt: startAt },
+        OR: [
+          { status: "CONFIRMED" },
+          { status: "PENDING_PAYMENT", holdExpiresAt: { gt: new Date() } },
+        ],
+      },
+    });
+    if (clash > 0) {
+      return NextResponse.json(
+        { error: `Ada ${clash} booking aktif di jam cuti tersebut. Batalkan atau pindahkan dulu.` },
+        { status: 409 }
       );
     }
 

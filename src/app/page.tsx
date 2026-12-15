@@ -1,6 +1,8 @@
 import Link from "next/link";
-import { CheckCircle2, Clock, QrCode, ShieldCheck, Sparkles } from "lucide-react";
+import { CheckCircle2, Sparkles } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
+import { TrainerCarousel } from "@/components/TrainerCarousel";
+import { TrainerBioButton } from "@/components/TrainerBioDialog";
 import { Badge, Card } from "@/components/ui/primitives";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -193,12 +195,22 @@ export default async function HomePage() {
         )}
 
         {/* Hero Section */}
-        <section className="bg-slate-950 text-white">
-          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:py-20 lg:grid-cols-2 lg:items-center">
-            <div className="space-y-6">
-              <Badge tone="emerald" className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40">
-                Smart Gym Management • WIB (Asia/Jakarta)
-              </Badge>
+        <section className="relative flex min-h-[calc(100svh-7rem)] items-center overflow-hidden bg-slate-950 text-white">
+          {hero.imageUrl && (
+            <>
+              <img
+                src={hero.imageUrl}
+                alt="Suasana area latihan utama Apex Gym dengan peralatan angkat beban modern"
+                fetchPriority="high"
+                width={1600}
+                height={900}
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/80 to-slate-950/30" />
+            </>
+          )}
+          <div className="relative mx-auto grid w-full max-w-6xl gap-10 px-4 py-14 sm:py-20">
+            <div className="max-w-2xl space-y-6">
               <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl leading-tight">
                 {hero.title}
               </h1>
@@ -222,44 +234,7 @@ export default async function HomePage() {
                   Lihat Paket Harga
                 </Link>
               </div>
-
-              <dl className="grid grid-cols-3 gap-4 border-t border-slate-800 pt-6 text-sm">
-                <div>
-                  <dt className="text-slate-400">Absensi QR</dt>
-                  <dd className="mt-1 font-bold text-white flex items-center gap-1.5">
-                    <QrCode className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                    Token 60 Detik
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-slate-400">Pembayaran</dt>
-                  <dd className="mt-1 font-bold text-white flex items-center gap-1.5">
-                    <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                    QRIS & VA Instan
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-slate-400">Booking PT</dt>
-                  <dd className="mt-1 font-bold text-white flex items-center gap-1.5">
-                    <Clock className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                    Anti-Bentrok
-                  </dd>
-                </div>
-              </dl>
             </div>
-
-            {hero.imageUrl && (
-              <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
-                <img
-                  src={hero.imageUrl}
-                  alt="Suasana area latihan utama Apex Gym dengan peralatan angkat beban modern"
-                  fetchPriority="high"
-                  width={800}
-                  height={560}
-                  className="h-72 w-full object-cover sm:h-96"
-                />
-              </div>
-            )}
           </div>
         </section>
 
@@ -349,10 +324,12 @@ export default async function HomePage() {
                 />
               )}
               <div>
-                <Badge tone="sky">Fasilitas Gym</Badge>
-                <h2 className="mt-3 text-2xl font-extrabold text-slate-900 sm:text-3xl">
-                  {facilities.title}
+                <h2 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                  Fasilitas Gym
                 </h2>
+                <p className="mt-3 text-lg font-semibold text-slate-800">
+                  {facilities.title}
+                </p>
                 {facilities.subtitle && (
                   <p className="mt-3 text-slate-600 leading-relaxed">
                     {facilities.subtitle}
@@ -374,55 +351,89 @@ export default async function HomePage() {
             </p>
           </div>
 
-          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <TrainerCarousel count={trainers.length}>
             {trainers.map((trainer) => (
               <Card key={trainer.id} className="overflow-hidden p-0 flex flex-col justify-between">
-                <div>
+                <div className="flex min-h-0 flex-1 flex-col">
                   {trainer.photoUrl && (
-                    <img
-                      src={trainer.photoUrl}
-                      alt={`Foto pelatih ${trainer.fullName}`}
-                      loading="lazy"
-                      width={500}
-                      height={360}
-                      className="h-56 w-full object-cover"
-                    />
+                    <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden">
+                      <img
+                        src={trainer.photoUrl}
+                        alt={`Foto pelatih ${trainer.fullName}`}
+                        loading="lazy"
+                        width={500}
+                        height={360}
+                        className="absolute inset-0 h-full w-full object-cover object-top"
+                      />
+                    </div>
                   )}
-                  <div className="p-6">
-                    <Badge tone="emerald">{trainer.specialization}</Badge>
-                    <h3 className="mt-3 text-lg font-bold text-slate-900">
+                  <div className="p-4">
+                    <h3 className="text-base font-bold text-slate-900">
                       {trainer.fullName}
                     </h3>
                     {trainer.bio && (
-                      <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                      <p className="mt-2 line-clamp-2 text-xs text-slate-600 leading-relaxed">
                         {trainer.bio}
                       </p>
                     )}
                   </div>
                 </div>
-                <div className="border-t border-slate-100 px-6 py-4 flex items-center justify-between gap-3">
+                <div className="border-t border-slate-100 px-4 py-3 flex items-center justify-between gap-3">
                   <div>
                     <span className="text-xs text-slate-500 block">Tarif per jam</span>
-                    <span className="text-base font-bold text-slate-900">
+                    <span className="text-sm font-bold text-slate-900">
                       {formatRupiah(trainer.hourlyRate)}
                     </span>
                   </div>
-                  <Link
-                    href={user ? `/dashboard?trainer=${trainer.id}` : "/login"}
-                    className="inline-flex min-h-[40px] items-center rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-                  >
-                    Booking Sesi
-                  </Link>
+                  {user ? (
+                    <Link
+                      href={`/dashboard?trainer=${trainer.id}`}
+                      className="inline-flex min-h-[36px] items-center rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      Booking Sesi
+                    </Link>
+                  ) : (
+                    <TrainerBioButton trainer={trainer} />
+                  )}
                 </div>
               </Card>
             ))}
-          </div>
+          </TrainerCarousel>
         </section>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-8 text-center text-sm text-slate-500">
-        <div className="mx-auto max-w-6xl px-4">
-          © {new Date().getFullYear()} Apex Gym. Sistem Manajemen Gym Next.js, Prisma, Supabase & Midtrans.
+      <footer className="border-t border-slate-800 bg-slate-950 text-slate-400">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="space-y-4">
+            <p className="text-xl font-extrabold tracking-tight text-white">Apex Gym</p>
+            <p className="max-w-xs text-sm leading-relaxed">
+              Sistem manajemen gym untuk absensi QR, paket membership, dan booking sesi personal trainer.
+            </p>
+          </div>
+
+          <nav aria-label="Navigasi footer" className="grid grid-cols-2 gap-6 text-sm">
+            <div className="space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Jelajahi</p>
+              <ul className="space-y-2">
+                <li><a href="#paket" className="hover:text-emerald-400">Paket Membership</a></li>
+                <li><a href="#trainer" className="hover:text-emerald-400">Personal Trainer</a></li>
+              </ul>
+            </div>
+            <div className="space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Akun</p>
+              <ul className="space-y-2">
+                <li><Link href="/login" className="hover:text-emerald-400">Masuk</Link></li>
+                <li><Link href="/register" className="hover:text-emerald-400">Daftar</Link></li>
+              </ul>
+            </div>
+          </nav>
+        </div>
+
+        <div className="border-t border-slate-800">
+          <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs sm:flex-row sm:items-center sm:justify-between">
+            <p>© {new Date().getFullYear()} Apex Gym. Hak cipta dilindungi.</p>
+            <p>Dibangun dengan Next.js, Prisma, Supabase &amp; Midtrans.</p>
+          </div>
         </div>
       </footer>
     </div>
