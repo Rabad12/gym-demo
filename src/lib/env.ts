@@ -1,6 +1,8 @@
 export const GYM_TIMEZONE = "Asia/Jakarta";
 export const QR_TOKEN_TTL_SECONDS = 60;
 export const BOOKING_HOLD_MINUTES = 15;
+// How long a member has to pay an order. Midtrans expires its page after the same time.
+export const PAYMENT_WINDOW_MINUTES = 15;
 
 export function getRequiredEnv(name: string): string {
   const value = process.env[name];

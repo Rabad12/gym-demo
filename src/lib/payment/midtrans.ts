@@ -1,4 +1,5 @@
 import { ClientError } from "../errors";
+import { PAYMENT_WINDOW_MINUTES } from "../env";
 import type { PaymentStatus } from "@prisma/client";
 import type {
   CreateGatewayCheckoutInput,
@@ -30,12 +31,16 @@ export function mapMidtransTransactionStatus(
   return "UNPAID";
 }
 
+// A Midtrans call that takes longer than this is treated as a failed call.
+const GATEWAY_TIMEOUT_MS = 10_000;
+
 export type MidtransMode = "sandbox" | "production" | "mock";
 
 export interface MidtransConfig {
   mode: MidtransMode;
   endpoint: string;
   serverKey: string | null;
+  statusBase: string;
 }
 
 /**
@@ -53,7 +58,7 @@ export function getMidtransConfig(): MidtransConfig {
     if (process.env.NODE_ENV === "production") {
       throw new Error("MIDTRANS_SERVER_KEY wajib dikonfigurasi di produksi.");
     }
-    return { mode: "mock", endpoint: "", serverKey: null };
+    return { mode: "mock", endpoint: "", serverKey: null, statusBase: "" };
   }
 
   const isSandboxKey = serverKey.startsWith("SB-");
@@ -76,6 +81,7 @@ export function getMidtransConfig(): MidtransConfig {
       ? "https://app.midtrans.com/snap/v1/transactions"
       : "https://app.sandbox.midtrans.com/snap/v1/transactions",
     serverKey,
+    statusBase: isProduction ? "https://api.midtrans.com" : "https://api.sandbox.midtrans.com",
   };
 }
 
@@ -84,7 +90,7 @@ export async function createMidtransCheckout(
 ): Promise<CreateGatewayCheckoutResult> {
   const config = getMidtransConfig();
   const serverKey = config.serverKey;
-  const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+  const expiresAt = new Date(Date.now() + PAYMENT_WINDOW_MINUTES * 60 * 1000);
 
   // Fallback gracefully in local dev when Midtrans sandbox credentials are not configured yet.
   if (!serverKey) {
@@ -98,6 +104,7 @@ export async function createMidtransCheckout(
 
   const auth = Buffer.from(`${serverKey}:`).toString("base64");
   const response = await fetch(config.endpoint, {
+    signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -160,12 +167,12 @@ export interface MidtransStatus {
 
 /** Midtrans' own record of an order, fetched with our server key; null if Midtrans has no such order. */
 export async function fetchMidtransStatus(orderId: string): Promise<MidtransStatus | null> {
-  const { mode, serverKey } = getMidtransConfig();
+  const { statusBase, serverKey } = getMidtransConfig();
   if (!serverKey) {
     throw new Error("MIDTRANS_SERVER_KEY belum dikonfigurasi.");
   }
-  const base = mode === "production" ? "https://api.midtrans.com" : "https://api.sandbox.midtrans.com";
-  const response = await fetch(`${base}/v2/${encodeURIComponent(orderId)}/status`, {
+  const response = await fetch(`${statusBase}/v2/${encodeURIComponent(orderId)}/status`, {
+    signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
     headers: {
       Accept: "application/json",
       Authorization: `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}`,

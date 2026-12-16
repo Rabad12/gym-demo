@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { syncPaymentFromGateway } from "@/lib/payment/sync";
+import { prisma } from "@/lib/prisma";
 
 // Only the order id is read from the notification: anyone can POST here,
 // so the status itself comes from Midtrans' API (no signature to verify).
@@ -12,6 +13,16 @@ const midtransWebhookSchema = z.object({
 export async function POST(req: Request) {
   try {
     const { order_id } = midtransWebhookSchema.parse(await req.json());
+
+    // Anyone can send any order_id, so only orders we created are worth a call to Midtrans.
+    // Unknown ones get 200, the same as the payment processor, so Midtrans stops retrying.
+    const known = await prisma.payment.findUnique({
+      where: { orderId: order_id },
+      select: { id: true },
+    });
+    if (!known) {
+      return NextResponse.json({ handled: false, alreadyProcessed: false, paymentId: "", status: "" });
+    }
 
     const result = await syncPaymentFromGateway(order_id);
     if (!result) {
