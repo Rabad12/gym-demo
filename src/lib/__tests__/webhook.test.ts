@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const tx = {
   payment: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+  user: { update: vi.fn() },
   userMembership: { findFirst: vi.fn(), update: vi.fn() },
   trainerBooking: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
 };
@@ -110,6 +111,26 @@ describe("processPaymentWebhook (PRD Epic 4)", () => {
 
     expect(tx.trainerBooking.update).not.toHaveBeenCalled();
     expect(tx.payment.update).toHaveBeenCalledWith({ where: { id: "pay-1" }, data: { status: "REFUND_NEEDED" } });
+  });
+
+  it("locks the member before reading their active memberships, so two payments cannot stack on one end date", async () => {
+    tx.payment.findUnique.mockResolvedValue({
+      id: "pay-1",
+      userId: "user-1",
+      amount: 350000,
+      status: "UNPAID",
+      referenceType: "MEMBERSHIP",
+      userMembership: { id: "m-1", status: "PENDING", plan: { durationDays: 30 } },
+      trainerBooking: null,
+    });
+    tx.userMembership.findFirst.mockResolvedValue(null);
+
+    await processPaymentWebhook({ ...paidEvent, orderId: "MEM-1" });
+
+    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: "user-1" }, data: expect.any(Object) });
+    expect(tx.user.update.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.userMembership.findFirst.mock.invocationCallOrder[0]
+    );
   });
 
   it("ignores a repeated notification for an already paid payment", async () => {

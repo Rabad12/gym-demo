@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const processPaymentWebhook = vi.fn();
 vi.mock("@/lib/payment/webhook", () => ({ processPaymentWebhook }));
+const findUnique = vi.fn();
+vi.mock("@/lib/prisma", () => ({ prisma: { payment: { findUnique } } }));
 
 const { POST } = await import("@/app/api/webhooks/midtrans/route");
 
@@ -18,6 +20,7 @@ beforeEach(() => {
   process.env.MIDTRANS_SERVER_KEY = "SB-Mid-server-TEST";
   process.env.MIDTRANS_IS_PRODUCTION = "false";
   processPaymentWebhook.mockResolvedValue({ handled: true });
+  findUnique.mockResolvedValue({ id: "pay-1" });
 });
 
 describe("Midtrans webhook trusts the status API, not the body", () => {
@@ -51,6 +54,15 @@ describe("Midtrans webhook trusts the status API, not the body", () => {
       paymentMethod: "gopay",
       paidAt: new Date("2026-12-15T02:17:31Z"),
     });
+  });
+
+  it("does not ask Midtrans about an order we never created", async () => {
+    findUnique.mockResolvedValueOnce(null);
+    const res = await notify({ order_id: "ORD-NOT-OURS" });
+
+    expect(res.status).toBe(200);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(processPaymentWebhook).not.toHaveBeenCalled();
   });
 
   it("rejects an order Midtrans does not know", async () => {

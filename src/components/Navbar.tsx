@@ -7,6 +7,7 @@ import {
   CalendarCheck,
   Dumbbell,
   LogOut,
+  Menu,
   QrCode,
   Sparkles,
   X,
@@ -32,6 +33,23 @@ const LANDING_LINKS = [
   { href: "/#faq", label: "FAQ" },
 ];
 
+const NON_LANDING_LINKS = [
+  { href: "/#paket", label: "Paket" },
+  { href: "/#trainer", label: "Trainer" },
+];
+
+// Below the breakpoint the burger replaces the links and account buttons;
+// from the breakpoint up the buttons are shown and the burger is hidden.
+// Tailwind classes must stay whole strings so the build can find them.
+const LAYOUT = {
+  sm: { burger: "sm:hidden", actions: "hidden sm:flex" },
+  md: { burger: "md:hidden", actions: "hidden md:flex" },
+  lg: { burger: "lg:hidden", actions: "hidden lg:flex" },
+} as const;
+
+const MENU_ITEM =
+  "block w-full rounded-lg px-3 py-3 text-left text-sm font-semibold text-[#F6F7F6]/90 hover:bg-white/10";
+
 export function Navbar({
   user,
   landingNav = false,
@@ -44,6 +62,17 @@ export function Navbar({
   const router = useRouter();
   const [compact, setCompact] = useState(false);
   const [promoClosed, setPromoClosed] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Same breakpoint as the links that the burger takes over: lg for members on the landing page, md for guests there.
+  const layout = LAYOUT[!landingNav ? "sm" : user ? "lg" : "md"];
+  const menuLinks = landingNav ? LANDING_LINKS : NON_LANDING_LINKS;
+  const roleLink = user
+    ? user.role === "ADMIN"
+      ? { href: "/admin", label: "Panel Admin" }
+      : user.role === "TRAINER"
+        ? { href: "/trainer", label: "Workspace Trainer" }
+        : { href: "/dashboard", label: "Dashboard" }
+    : null;
 
   useEffect(() => {
     const onScroll = () => setCompact(window.scrollY > 80);
@@ -62,6 +91,10 @@ export function Navbar({
     router.refresh();
   }
 
+  function closeMenu() {
+    setMenuOpen(false);
+  }
+
   return (
     <header
       className={`sticky top-0 z-40 text-[#F6F7F6] transition-all duration-300 ${
@@ -69,7 +102,7 @@ export function Navbar({
       }`}
     >
       <div
-        className={`mx-auto flex items-center justify-between gap-4 sm:gap-6 px-4 sm:px-8 transition-all duration-300 ${
+        className={`relative mx-auto flex items-center justify-between gap-4 sm:gap-6 px-4 sm:px-8 transition-all duration-300 ${
           compact
             ? "mt-3 h-14 w-[calc(100%-2rem)] max-w-5xl rounded-full border-2 border-white/40 bg-[#0D0F0E] shadow-lg [&_a]:py-1 [&_a]:text-xs [&_button]:px-3 [&_button]:py-1 [&_button]:text-xs"
             : `h-16 ${landingNav ? "max-w-7xl" : "max-w-6xl"}`
@@ -128,67 +161,122 @@ export function Navbar({
           {user ? (
             <>
               {user.role === "ADMIN" && <AdminNotificationBell />}
-              {user.role === "ADMIN" && (
-                <Link
-                  href="/admin"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#C8F904] px-3.5 py-2 text-sm font-semibold text-[#111312] hover:bg-[#C8F904]/90 transition-colors"
+              <div className={`${layout.actions} items-center gap-2 sm:gap-3`}>
+                {user.role === "ADMIN" && (
+                  <Link
+                    href="/admin"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#C8F904] px-3.5 py-2 text-sm font-semibold text-[#111312] hover:bg-[#C8F904]/90 transition-colors"
+                  >
+                    <Wrench className="h-4 w-4" aria-hidden="true" />
+                    <span>Panel Admin</span>
+                  </Link>
+                )}
+                {user.role === "TRAINER" && (
+                  <Link
+                    href="/trainer"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#C8F904] px-3.5 py-2 text-sm font-semibold text-[#111312] hover:bg-[#C8F904]/90 transition-colors"
+                  >
+                    <CalendarCheck className="h-4 w-4" aria-hidden="true" />
+                    <span>Workspace Trainer</span>
+                  </Link>
+                )}
+                {user.role === "MEMBER" && (
+                  <Link
+                    href="/dashboard"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#C8F904] px-3.5 py-2 text-sm font-semibold text-[#111312] hover:bg-[#C8F904]/90 transition-colors"
+                  >
+                    <UserIcon className="h-4 w-4" aria-hidden="true" />
+                    <span>Dashboard</span>
+                  </Link>
+                )}
+                {user.role === "ADMIN" && (
+                  <Link
+                    href="/admin/check-in"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#242826] border border-[#6B726E]/40 px-3.5 py-2 text-sm font-semibold text-[#F6F7F6] hover:bg-[#111312] transition-colors"
+                  >
+                    <QrCode className="h-4 w-4" aria-hidden="true" />
+                    <span className="hidden sm:inline">Scanner QR</span>
+                  </Link>
+                )}
+                <Button
+                  variant="outline"
+                  onClick={handleLogout}
+                  aria-label="Keluar dari akun"
+                  className="min-h-[40px] px-3 border-[#6B726E]/40 bg-[#242826] text-[#F6F7F6] hover:bg-[#111312]"
                 >
-                  <Wrench className="h-4 w-4" aria-hidden="true" />
-                  <span>Panel Admin</span>
-                </Link>
-              )}
-              {user.role === "TRAINER" && (
-                <Link
-                  href="/trainer"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#C8F904] px-3.5 py-2 text-sm font-semibold text-[#111312] hover:bg-[#C8F904]/90 transition-colors"
-                >
-                  <CalendarCheck className="h-4 w-4" aria-hidden="true" />
-                  <span>Workspace Trainer</span>
-                </Link>
-              )}
-              {user.role === "MEMBER" && (
-                <Link
-                  href="/dashboard"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#C8F904] px-3.5 py-2 text-sm font-semibold text-[#111312] hover:bg-[#C8F904]/90 transition-colors"
-                >
-                  <UserIcon className="h-4 w-4" aria-hidden="true" />
-                  <span>Dashboard</span>
-                </Link>
-              )}
-              {user.role === "ADMIN" && (
-                <Link
-                  href="/admin/check-in"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#242826] border border-[#6B726E]/40 px-3.5 py-2 text-sm font-semibold text-[#F6F7F6] hover:bg-[#111312] transition-colors"
-                >
-                  <QrCode className="h-4 w-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">Scanner QR</span>
-                </Link>
-              )}
-              <Button
-                variant="outline"
-                onClick={handleLogout}
-                aria-label="Keluar dari akun"
-                className="min-h-[40px] px-3 border-[#6B726E]/40 bg-[#242826] text-[#F6F7F6] hover:bg-[#111312]"
-              >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden md:inline">Keluar</span>
-              </Button>
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden md:inline">Keluar</span>
+                </Button>
+              </div>
             </>
           ) : (
             <>
-              <Link
-                href="/login"
-                className="inline-flex items-center justify-center rounded-lg border border-[#6B726E]/40 bg-[#242826] px-4 py-2 text-sm font-semibold text-[#F6F7F6] hover:bg-[#111312] transition-colors"
-              >
-                Masuk
-              </Link>
+              <div className={`${layout.actions} items-center`}>
+                <Link
+                  href="/login"
+                  className="inline-flex items-center justify-center rounded-lg border border-[#6B726E]/40 bg-[#242826] px-4 py-2 text-sm font-semibold text-[#F6F7F6] hover:bg-[#111312] transition-colors"
+                >
+                  Masuk
+                </Link>
+              </div>
               <Link
                 href="/register"
-                className="inline-flex items-center justify-center rounded-lg bg-[#C8F904] px-4 py-2 text-sm font-semibold text-[#111312] hover:bg-[#C8F904]/90 transition-colors"
+                className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-[#C8F904] px-4 py-2 text-sm font-semibold text-[#111312] hover:bg-[#C8F904]/90 transition-colors"
               >
                 Daftar Member
               </Link>
             </>
+          )}
+
+          <button
+            type="button"
+            aria-label={menuOpen ? "Tutup menu" : "Buka menu"}
+            aria-expanded={menuOpen}
+            aria-controls="menu-mobile"
+            onClick={() => setMenuOpen((open) => !open)}
+            className={`${layout.burger} inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#6B726E]/40 bg-[#242826] text-[#F6F7F6] hover:bg-[#111312] transition-colors`}
+          >
+            {menuOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+          </button>
+        </nav>
+
+        <nav
+          id="menu-mobile"
+          aria-label="Menu mobile"
+          className={`${menuOpen ? "" : "hidden"} ${layout.burger} absolute inset-x-0 top-full z-50 max-h-[70vh] overflow-y-auto border-t border-white/15 bg-[#0D0F0E] px-4 py-3 shadow-lg`}
+        >
+          {menuLinks.map((item) => (
+            <Link key={item.href} href={item.href} onClick={closeMenu} className={MENU_ITEM}>
+              {item.label}
+            </Link>
+          ))}
+          {user ? (
+            <>
+              {roleLink && (
+                <Link href={roleLink.href} onClick={closeMenu} className={MENU_ITEM}>
+                  {roleLink.label}
+                </Link>
+              )}
+              {user.role === "ADMIN" && (
+                <Link href="/admin/check-in" onClick={closeMenu} className={MENU_ITEM}>
+                  Scanner QR
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  closeMenu();
+                  void handleLogout();
+                }}
+                className={MENU_ITEM}
+              >
+                Keluar
+              </button>
+            </>
+          ) : (
+            <Link href="/login" onClick={closeMenu} className={MENU_ITEM}>
+              Masuk
+            </Link>
           )}
         </nav>
       </div>

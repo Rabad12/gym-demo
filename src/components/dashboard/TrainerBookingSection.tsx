@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Clock, X } from "lucide-react";
 import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
+import { CheckPaymentButton } from "@/components/dashboard/CheckPaymentButton";
 import { formatJakartaDateTime, getTodayJakartaDateStr } from "@/lib/timezone";
 import { formatRupiah } from "@/lib/utils";
 
@@ -444,6 +445,9 @@ export function TrainerBookingSection({
                         Simulasi Lunas
                       </Button>
                     )}
+                  {b.status === "PENDING_PAYMENT" && b.latestOrderId && (
+                    <CheckPaymentButton orderId={b.latestOrderId} />
+                  )}
                   {/* Paid (CONFIRMED) sessions are cancelled by trainer/admin, who handle the refund. */}
                   {b.status === "PENDING_PAYMENT" && (
                     <Button
