@@ -92,6 +92,17 @@ export default async function DashboardPage({
   const activeMembership = memberships.find((m) =>
     isMembershipCurrentlyActive(m, now)
   );
+  // Progress bar: sisa hari dari total panjang membership (tanggal mulai sampai berakhir).
+  const DAY_MS = 86_400_000;
+  const membershipStart = activeMembership?.startDate ?? null;
+  const membershipEnd = activeMembership?.endDate ?? null;
+  const totalDays =
+    membershipStart && membershipEnd
+      ? Math.round((membershipEnd.getTime() - membershipStart.getTime()) / DAY_MS)
+      : 0;
+  const daysLeft = membershipEnd
+    ? Math.max(0, Math.ceil((membershipEnd.getTime() - now.getTime()) / DAY_MS))
+    : 0;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -165,6 +176,22 @@ export default async function DashboardPage({
                     </p>
                   </div>
                   <Badge tone="emerald">AKTIF</Badge>
+                  {totalDays > 0 && (
+                    <div className="w-full space-y-2">
+                      <div className="flex items-center justify-between text-xs font-semibold text-emerald-950">
+                        <span>Sisa Masa Aktif</span>
+                        <span className="tabular-nums">
+                          {daysLeft} / {totalDays} hari
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-white">
+                        <div
+                          className="h-full rounded-full bg-teal-700"
+                          style={{ width: `${Math.min(100, (daysLeft / totalDays) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="mt-3 rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">

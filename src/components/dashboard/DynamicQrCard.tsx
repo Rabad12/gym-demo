@@ -3,7 +3,7 @@
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
-import { Badge, Button, Card } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/primitives";
 import { formatJakartaTime, getTodayJakartaDateStr } from "@/lib/timezone";
 
 export function DynamicQrCard() {
@@ -97,25 +97,27 @@ export function DynamicQrCard() {
 
   if (checkedInAt) {
     return (
-      <Card className="flex flex-col items-center text-center">
+      <section className="flex flex-col items-center rounded-2xl bg-[#0D0F0E] p-6 text-center text-[#F6F7F6] shadow-sm">
         <div className="flex w-full items-center justify-between gap-2">
-          <h2 className="text-lg font-bold text-slate-900">Kartu Absensi QR</h2>
-          <Badge tone="sky">Selesai</Badge>
+          <h2 className="text-lg font-bold">Kartu Absensi QR</h2>
+          <span className="rounded-full bg-[#242826] px-2.5 py-0.5 text-xs font-semibold text-[#F6F7F6]/80">
+            Selesai
+          </span>
         </div>
         <div
           role="status"
-          className="mt-5 flex h-64 w-64 flex-col items-center justify-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4"
+          className="mt-5 flex h-64 w-64 flex-col items-center justify-center gap-3 rounded-2xl bg-[#242826] p-4"
         >
-          <CheckCircle2 className="h-14 w-14 text-emerald-600" aria-hidden="true" />
-          <p className="text-base font-bold text-emerald-950">Sudah absen hari ini</p>
-          <p className="text-sm text-emerald-800">
+          <CheckCircle2 className="h-14 w-14 text-[#C8F904]" aria-hidden="true" />
+          <p className="text-base font-bold">Sudah absen hari ini</p>
+          <p className="text-sm text-[#F6F7F6]/70">
             Check-in pukul {formatJakartaTime(checkedInAt)} WIB
           </p>
         </div>
-        <p className="mt-4 text-xs text-slate-500">
+        <p className="mt-4 text-xs text-[#F6F7F6]/60">
           QR absensi aktif lagi besok mulai pukul 00:00 WIB.
         </p>
-      </Card>
+      </section>
     );
   }
 
@@ -127,21 +129,26 @@ export function DynamicQrCard() {
   }
 
   return (
-    <Card className="flex flex-col items-center text-center">
+    <section className="flex flex-col items-center rounded-2xl bg-[#0D0F0E] p-6 text-center text-[#F6F7F6] shadow-sm">
       <div className="flex w-full items-center justify-between gap-2">
-        <h2 className="text-lg font-bold text-slate-900">Kartu Absensi QR</h2>
-        <Badge tone="emerald">Aktif</Badge>
+        <div className="flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#C8F904]" aria-hidden="true" />
+          <h2 className="text-lg font-bold">Kartu Absensi QR</h2>
+        </div>
+        <span className="rounded-full bg-[#C8F904] px-2.5 py-0.5 text-xs font-semibold text-[#111312]">
+          Aktif
+        </span>
       </div>
 
-      <p className="mt-1 text-xs text-slate-500">
+      <p className="mt-1 text-xs text-[#F6F7F6]/60">
         Token berganti otomatis setiap 60 detik untuk mencegah penyalahgunaan screenshot.
       </p>
 
-      <div className="mt-5 flex h-64 w-64 items-center justify-center rounded-2xl border border-slate-200 bg-white p-3 shadow-inner">
+      <div className="mt-5 flex h-64 w-64 items-center justify-center rounded-2xl bg-white p-3">
         {loading && !qrDataUrl ? (
           <span className="text-sm text-slate-500">Membuat QR...</span>
         ) : error ? (
-          <span role="alert" className="text-sm text-rose-600 px-3">
+          <span role="alert" className="px-3 text-sm text-rose-600">
             {error}
           </span>
         ) : qrDataUrl ? (
@@ -156,16 +163,16 @@ export function DynamicQrCard() {
       </div>
 
       <div className="mt-4 w-full max-w-xs space-y-2">
-        <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+        <div className="flex items-center justify-between text-xs font-semibold text-[#F6F7F6]/80">
           <span className="inline-flex items-center gap-1">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+            <ShieldCheck className="h-3.5 w-3.5 text-[#C8F904]" aria-hidden="true" />
             JWT Dinamis
           </span>
           <span aria-live="off">Refresh dalam {secondsLeft}d</span>
         </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+        <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
           <div
-            className="h-full bg-emerald-600 transition-all duration-1000"
+            className="h-full bg-[#C8F904] transition-all duration-1000"
             style={{ width: `${Math.max(0, (secondsLeft / 60) * 100)}%` }}
           />
         </div>
@@ -173,22 +180,26 @@ export function DynamicQrCard() {
 
       <div className="mt-4 flex flex-wrap justify-center gap-2">
         <Button
-          variant="outline"
           onClick={() => {
             setLoading(true);
             setRefreshKey((k) => k + 1);
           }}
           disabled={loading}
+          className="bg-[#C8F904] text-[#111312] hover:bg-[#C8F904]/90"
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
           Perbarui QR
         </Button>
         {token && (
-          <Button variant="ghost" onClick={() => void handleCopyToken()}>
+          <Button
+            variant="ghost"
+            onClick={() => void handleCopyToken()}
+            className="text-[#F6F7F6] hover:bg-white/10"
+          >
             {copied ? "Token Tersalin" : "Salin Token"}
           </Button>
         )}
       </div>
-    </Card>
+    </section>
   );
 }

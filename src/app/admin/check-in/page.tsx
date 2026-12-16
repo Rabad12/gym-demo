@@ -4,6 +4,7 @@ import { Navbar } from "@/components/Navbar";
 import { QrScannerPanel } from "@/components/admin/QrScannerPanel";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { startOfJakartaDay } from "@/lib/timezone";
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +13,23 @@ export default async function AdminCheckInPage() {
   if (!user) redirect("/auth/signout");
   if (user.role !== Role.ADMIN) redirect("/dashboard");
 
-  const recentAttendances = await prisma.attendance.findMany({
-    include: { user: { select: { fullName: true } } },
-    orderBy: { checkInTime: "desc" },
-    take: 25,
-  });
+  const startOfToday = startOfJakartaDay(new Date());
+  const [recentAttendances, checkInToday, deniedToday, inStudio] = await Promise.all([
+    prisma.attendance.findMany({
+      include: { user: { select: { fullName: true } } },
+      orderBy: { checkInTime: "desc" },
+      take: 25,
+    }),
+    prisma.attendance.count({
+      where: { status: "GRANTED", checkInTime: { gte: startOfToday } },
+    }),
+    prisma.attendance.count({
+      where: { status: "DENIED", checkInTime: { gte: startOfToday } },
+    }),
+    prisma.attendance.count({
+      where: { status: "GRANTED", checkOutTime: null, checkInTime: { gte: startOfToday } },
+    }),
+  ]);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -34,6 +47,7 @@ export default async function AdminCheckInPage() {
         </div>
 
         <QrScannerPanel
+          stats={{ checkInToday, inStudio, deniedToday }}
           recentAttendances={recentAttendances.map((a) => ({
             id: a.id,
             memberName: a.user.fullName,

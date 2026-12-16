@@ -6,7 +6,7 @@ const db = {
   userMembership: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
   attendance: { create: vi.fn() },
   trainerBooking: { findUnique: vi.fn(), update: vi.fn(), findMany: vi.fn() },
-  trainerProfile: { findUnique: vi.fn() },
+  trainerProfile: { findUnique: vi.fn(), findMany: vi.fn() },
   trainerSchedule: { deleteMany: vi.fn(), createMany: vi.fn() },
   trainerTimeOff: { create: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
   payment: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
@@ -44,6 +44,7 @@ const scheduleRoute = await import("@/app/api/trainers/schedule/route");
 const putSchedule = scheduleRoute.PUT;
 const postTimeOff = scheduleRoute.POST;
 const deleteTimeOff = (scheduleRoute as { DELETE?: (req: Request) => Promise<Response> }).DELETE!;
+const bulkSchedule = (await import("@/app/api/trainers/schedule/bulk/route")).PUT;
 const retry = (await import("@/app/api/payments/retry/route")).POST;
 
 const json = (body: unknown) =>
@@ -174,6 +175,67 @@ describe("trainer schedule", () => {
       })
     );
     expect(res.status).toBe(200);
+  });
+});
+
+describe("bulk trainer schedule", () => {
+  const A = "11111111-1111-4111-8111-111111111111";
+  const B = "33333333-3333-4333-8333-333333333333";
+  const win = (dayOfWeek: number, startTime: string, endTime: string) => ({ dayOfWeek, startTime, endTime });
+
+  beforeEach(() => {
+    actor.role = "ADMIN";
+    db.trainerProfile.findMany.mockResolvedValue([{ id: A }, { id: B }]);
+  });
+
+  it("refuses a trainer", async () => {
+    actor.role = "TRAINER";
+    const res = await bulkSchedule(json({ trainers: [{ trainerId: A, schedules: [] }] }));
+    expect(res.status).toBe(403);
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("saves nothing when one trainer's windows overlap", async () => {
+    const res = await bulkSchedule(
+      json({
+        trainers: [
+          { trainerId: A, schedules: [win(1, "08:00", "17:00")] },
+          { trainerId: B, schedules: [win(2, "08:00", "12:00"), win(2, "10:00", "14:00")] },
+        ],
+      })
+    );
+    expect(res.status).toBe(400);
+    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(db.trainerSchedule.createMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses the whole batch when a trainer id does not exist", async () => {
+    db.trainerProfile.findMany.mockResolvedValue([{ id: A }]);
+    const res = await bulkSchedule(
+      json({
+        trainers: [
+          { trainerId: A, schedules: [win(1, "08:00", "17:00")] },
+          { trainerId: B, schedules: [win(1, "08:00", "17:00")] },
+        ],
+      })
+    );
+    expect(res.status).toBe(404);
+    expect(db.trainerSchedule.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("replaces every listed trainer's hours in one transaction", async () => {
+    const res = await bulkSchedule(
+      json({
+        trainers: [
+          { trainerId: A, schedules: [win(1, "08:00", "17:00"), win(2, "08:00", "17:00")] },
+          { trainerId: B, schedules: [win(6, "07:00", "13:00")] },
+        ],
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(db.trainerSchedule.deleteMany.mock.calls[0][0].where.trainerId.in).toEqual([A, B]);
+    expect(db.trainerSchedule.createMany.mock.calls[0][0].data).toHaveLength(3);
   });
 });
 

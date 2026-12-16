@@ -25,8 +25,10 @@ interface ScanOutcome {
 
 export function QrScannerPanel({
   recentAttendances,
+  stats,
 }: {
   recentAttendances: RecentAttendanceRow[];
+  stats: { checkInToday: number; inStudio: number; deniedToday: number };
 }) {
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -174,8 +176,8 @@ export function QrScannerPanel({
 
       <div className="space-y-6">
         <div className="space-y-6">
-          <Card className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-bold text-slate-900">
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#0D0F0E] p-5 text-[#F6F7F6]">
+            <h2 className="text-lg font-bold">
               Pemindai Kamera QR
             </h2>
             {cameraOn ? (
@@ -189,10 +191,10 @@ export function QrScannerPanel({
                 Aktifkan Kamera
               </Button>
             )}
-          </Card>
+          </div>
 
-          <Card className="p-3">
-            <div className="relative mx-auto aspect-square h-[calc(100svh-14rem)] max-w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-950 flex items-center justify-center">
+          <div className="rounded-2xl bg-[#0D0F0E] p-3">
+            <div className="relative mx-auto aspect-square h-[calc(100svh-14rem)] max-w-full overflow-hidden rounded-xl border-2 border-[#C8F904]/60 bg-[#111312] flex items-center justify-center">
               <video
                 ref={videoRef}
                 playsInline
@@ -200,13 +202,13 @@ export function QrScannerPanel({
                 className={cameraOn ? "h-full w-full object-cover" : "hidden"}
               />
               {!cameraOn && (
-                <p className="text-sm text-slate-400 px-4 text-center">
+                <p className="px-4 text-center text-sm text-[#F6F7F6]/60">
                   Klik &quot;Aktifkan Kamera&quot; untuk memindai kartu QR member.
                 </p>
               )}
               <canvas ref={canvasRef} className="hidden" />
             </div>
-          </Card>
+          </div>
         </div>
 
         <Card className="space-y-3 p-4">
@@ -240,6 +242,21 @@ export function QrScannerPanel({
           </form>
         </Card>
       </div>
+
+      <section className="grid gap-4 sm:grid-cols-3">
+        <Card className="space-y-1 p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Check-in hari ini</p>
+          <p className="text-3xl font-extrabold tabular-nums text-slate-900">{stats.checkInToday}</p>
+        </Card>
+        <Card className="space-y-1 p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Sedang di studio</p>
+          <p className="text-3xl font-extrabold tabular-nums text-slate-900">{stats.inStudio}</p>
+        </Card>
+        <Card className="space-y-1 p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Akses ditolak hari ini</p>
+          <p className="text-3xl font-extrabold tabular-nums text-rose-700">{stats.deniedToday}</p>
+        </Card>
+      </section>
 
       <Card>
         <h2 className="text-lg font-bold text-slate-900">

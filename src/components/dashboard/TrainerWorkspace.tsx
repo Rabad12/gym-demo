@@ -100,9 +100,11 @@ export function TrainerWorkspace({
                 {dayLabel.format(new Date(session.sessionStart))}
               </p>
             )}
-            <p className="text-sm font-semibold text-slate-600">
-              {formatJakartaTime(session.sessionStart)}–{formatJakartaTime(session.sessionEnd)} WIB
-              {highlighted && <span className="ml-2 text-emerald-700">· Berikutnya</span>}
+            <p className="inline-flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums text-slate-600">
+              <span className="rounded-lg bg-[#111312] px-2.5 py-1 text-[#C8F904]">
+                {formatJakartaTime(session.sessionStart)}–{formatJakartaTime(session.sessionEnd)} WIB
+              </span>
+              {highlighted && <span className="text-emerald-700">Berikutnya</span>}
             </p>
             <p className="truncate text-base font-bold text-slate-900">{session.memberName}</p>
             {session.notes && <p className="mt-1 text-xs text-slate-500">Catatan: {session.notes}</p>}
@@ -136,88 +138,114 @@ export function TrainerWorkspace({
     );
   }
 
+  const doneToday = grouped.today.filter((s) => s.status === "COMPLETED").length;
+  // Schedules come Sunday-first from the DB; show them Monday-first.
+  const sortedSchedules = [...schedules].sort(
+    (a, b) =>
+      WEEK_ORDER.indexOf(a.dayOfWeek) - WEEK_ORDER.indexOf(b.dayOfWeek) ||
+      a.startTime.localeCompare(b.startTime)
+  );
+
   return (
     <div className="space-y-6">
-      <Card>
-        <h2 className="text-lg font-bold text-slate-900">
-          Hari ini · <span className="capitalize">{dayLabel.format(new Date(nowIso))}</span>
-        </h2>
-        {grouped.today.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">Tidak ada sesi hari ini.</p>
-        ) : (
-          <ul className="mt-4 space-y-3">
-            {grouped.today.map((s) => sessionRow(s, true))}
-          </ul>
-        )}
-      </Card>
-
-      {grouped.overdue.length > 0 && (
-        <Card className="border-amber-200">
-          <h2 className="text-lg font-bold text-slate-900">Belum ditandai selesai</h2>
-          <p className="mt-1 text-xs text-slate-500">Sesi hari sebelumnya yang masih terjadwal.</p>
-          <ul className="mt-4 space-y-3">
-            {grouped.overdue.map((s) => sessionRow(s, true, true))}
-          </ul>
-        </Card>
-      )}
-
-      <Card>
-        <h2 className="text-lg font-bold text-slate-900">Mendatang (7 hari)</h2>
-        {grouped.upcoming.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">Belum ada sesi terjadwal.</p>
-        ) : (
-          <div className="mt-4 space-y-4">
-            {grouped.upcoming.map((group) => (
-              <section key={group.date} aria-label={group.date}>
-                <h3 className="mb-2 text-sm font-semibold capitalize text-slate-600">
-                  {dayLabel.format(parseJakartaDateTime(group.date, "12:00"))}
-                </h3>
-                <ul className="space-y-3">
-                  {group.sessions.map((s) => sessionRow(s, false))}
-                </ul>
-              </section>
-            ))}
-          </div>
-        )}
-      </Card>
-
-      <Card>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-bold text-slate-900">Jadwal kerja saya</h2>
-          <span className="text-xs text-slate-500">Diatur oleh admin</span>
+      <Card className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Sesi hari ini</p>
+          <p className="mt-2 text-3xl font-extrabold tabular-nums text-slate-900">
+            {grouped.today.length} Sesi
+          </p>
         </div>
-        {schedules.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">Belum ada jam kerja. Hubungi admin.</p>
-        ) : (
-          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-            {WEEK_ORDER.filter((d) => schedules.some((s) => s.dayOfWeek === d)).map((d) => (
-              <div key={d} className="contents">
-                <dt className="font-semibold text-slate-700">{DAY_NAMES[d]}</dt>
-                <dd className="text-slate-600">
-                  {schedules
-                    .filter((s) => s.dayOfWeek === d)
-                    .map((s) => `${s.startTime}–${s.endTime}`)
-                    .join(", ")}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        )}
-
-        <h3 className="mt-5 text-sm font-bold text-slate-900">Cuti</h3>
-        {timeOffs.length === 0 ? (
-          <p className="mt-1 text-sm text-slate-500">Tidak ada cuti terjadwal.</p>
-        ) : (
-          <ul className="mt-2 space-y-1 text-sm text-slate-600">
-            {timeOffs.map((t) => (
-              <li key={t.id}>
-                {formatJakartaDateTime(t.startAt)} – {formatJakartaDateTime(t.endAt)}
-                {t.reason && <span className="text-slate-500"> · {t.reason}</span>}
-              </li>
-            ))}
-          </ul>
-        )}
+        <p className="text-sm tabular-nums text-slate-600">
+          {doneToday} selesai • {grouped.today.length - doneToday} terjadwal
+        </p>
       </Card>
+
+      <div className="grid items-start gap-6 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-7">
+          <Card>
+            <h2 className="text-lg font-bold text-slate-900">
+              Hari ini · <span className="capitalize">{dayLabel.format(new Date(nowIso))}</span>
+            </h2>
+            {grouped.today.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-500">Tidak ada sesi hari ini.</p>
+            ) : (
+              <ul className="mt-4 space-y-3">
+                {grouped.today.map((s) => sessionRow(s, true))}
+              </ul>
+            )}
+          </Card>
+
+          {grouped.overdue.length > 0 && (
+            <Card className="border-amber-200">
+              <h2 className="text-lg font-bold text-slate-900">Belum ditandai selesai</h2>
+              <p className="mt-1 text-xs text-slate-500">Sesi hari sebelumnya yang masih terjadwal.</p>
+              <ul className="mt-4 space-y-3">
+                {grouped.overdue.map((s) => sessionRow(s, true, true))}
+              </ul>
+            </Card>
+          )}
+
+          <Card>
+            <h2 className="text-lg font-bold text-slate-900">Mendatang (7 hari)</h2>
+            {grouped.upcoming.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-500">Belum ada sesi terjadwal.</p>
+            ) : (
+              <div className="mt-4 space-y-4">
+                {grouped.upcoming.map((group) => (
+                  <section key={group.date} aria-label={group.date}>
+                    <h3 className="mb-2 text-sm font-semibold capitalize text-slate-600">
+                      {dayLabel.format(parseJakartaDateTime(group.date, "12:00"))}
+                    </h3>
+                    <ul className="space-y-3">
+                      {group.sessions.map((s) => sessionRow(s, false))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+
+        <div className="lg:col-span-5">
+          <Card>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-lg font-bold text-slate-900">Jadwal kerja saya</h2>
+              <span className="text-xs text-slate-500">Diatur oleh admin</span>
+            </div>
+            {sortedSchedules.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-500">Belum ada jam kerja. Hubungi admin.</p>
+            ) : (
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                {sortedSchedules.map((s) => (
+                  <div
+                    key={`${s.dayOfWeek}-${s.startTime}`}
+                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-950"
+                  >
+                    <p className="text-xs font-semibold">{DAY_NAMES[s.dayOfWeek]}</p>
+                    <p className="mt-0.5 text-sm font-bold tabular-nums">
+                      {s.startTime}–{s.endTime}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <h3 className="mt-5 text-sm font-bold text-slate-900">Cuti</h3>
+            {timeOffs.length === 0 ? (
+              <p className="mt-1 text-sm text-slate-500">Tidak ada cuti terjadwal.</p>
+            ) : (
+              <ul className="mt-2 space-y-1 text-sm text-slate-600">
+                {timeOffs.map((t) => (
+                  <li key={t.id}>
+                    {formatJakartaDateTime(t.startAt)} – {formatJakartaDateTime(t.endAt)}
+                    {t.reason && <span className="text-slate-500"> · {t.reason}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }

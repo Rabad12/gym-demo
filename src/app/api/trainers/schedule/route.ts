@@ -2,9 +2,9 @@ import { Role } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
-import { ClientError } from "@/lib/errors";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { scheduleProblem } from "@/lib/schedule-rules";
 import { formatJakartaDateTime } from "@/lib/timezone";
 
 const scheduleSchema = z.object({
@@ -42,30 +42,9 @@ export async function PUT(req: Request) {
     const body = scheduleSchema.parse(await req.json());
     const trainerId = await requireTrainerProfile(body.trainerId);
 
-    for (const s of body.schedules) {
-      if (s.startTime >= s.endTime) {
-        return NextResponse.json(
-          { error: "startTime harus lebih awal dari endTime." },
-          { status: 400 }
-        );
-      }
-    }
-
-    // "HH:mm" strings compare correctly as text.
-    const overlaps = body.schedules.some((a, i) =>
-      body.schedules.some(
-        (b, j) =>
-          i < j &&
-          a.dayOfWeek === b.dayOfWeek &&
-          a.startTime < b.endTime &&
-          b.startTime < a.endTime
-      )
-    );
-    if (overlaps) {
-      return NextResponse.json(
-        { error: "Ada jam kerja yang tumpang tindih di hari yang sama." },
-        { status: 400 }
-      );
+    const problem = scheduleProblem(body.schedules);
+    if (problem) {
+      return NextResponse.json({ error: problem }, { status: 400 });
     }
 
     await prisma.$transaction(async (tx) => {
