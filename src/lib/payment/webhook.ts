@@ -73,7 +73,14 @@ export async function processPaymentWebhook(
     // Set when money came in but the membership/booking cannot use it.
     let needsRefund = false;
 
-    if (event.mappedStatus === "PAID") {
+    // The amount Midtrans charged must be the price we stored; otherwise the item is not given.
+    const amountMatches = Number(payment.amount) === event.grossAmount;
+    if (event.mappedStatus === "PAID" && !amountMatches) {
+      needsRefund = true;
+      console.error(`[webhook] AMOUNT MISMATCH orderId=${event.orderId} paid=${event.grossAmount} expected=${payment.amount}`);
+    }
+
+    if (event.mappedStatus === "PAID" && amountMatches) {
       const now = new Date();
       const membership = payment.userMembership;
       const booking = payment.trainerBooking;

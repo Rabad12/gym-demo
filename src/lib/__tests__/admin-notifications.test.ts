@@ -28,7 +28,7 @@ beforeEach(() => {
 
 describe("getAdminNotifications", () => {
   it("lists a fresh membership payment as unseen", async () => {
-    db.payment.findMany.mockResolvedValue([membershipPayment("p1", "2026-12-15T02:23:37Z")]);
+    db.payment.findMany.mockResolvedValueOnce([membershipPayment("p1", "2026-12-15T02:23:37Z")]);
     const r = await getAdminNotifications(new Date("2026-12-15T02:00:00Z"), now);
     expect(r.unseen).toBe(1);
     expect(r.items[0]).toMatchObject({
@@ -40,18 +40,19 @@ describe("getAdminNotifications", () => {
   });
 
   it("flags a payment that lands after the booking was cancelled as refund needed", async () => {
-    db.trainerBooking.findMany.mockResolvedValue([
+    db.payment.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
       {
-        id: "b1",
-        updatedAt: new Date("2026-12-10T05:00:00Z"),
-        sessionStart: new Date("2026-12-16T03:00:00Z"),
-        member: { fullName: "Sukiman" },
-        trainer: { user: { fullName: "Rizky" } },
-        payments: [{ paidAt: new Date("2026-12-15T02:30:00Z") }],
+        id: "r1",
+        amount: 1000,
+        paidAt: new Date("2026-12-15T02:30:00Z"),
+        updatedAt: new Date("2026-12-15T02:30:00Z"),
+        user: { fullName: "Sukiman" },
+        userMembership: null,
+        trainerBooking: { sessionStart: new Date("2026-12-16T03:00:00Z"), trainer: { user: { fullName: "Rizky" } } },
       },
     ]);
     const r = await getAdminNotifications(new Date("2026-12-14T00:00:00Z"), now);
-    expect(r.items[0]).toMatchObject({ id: "refund:b1", kind: "REFUND_NEEDED", unseen: true, at: "2026-12-15T02:30:00.000Z" });
+    expect(r.items[0]).toMatchObject({ id: "refund:r1", kind: "REFUND_NEEDED", unseen: true, at: "2026-12-15T02:30:00.000Z" });
     expect(r.items[0].text).toContain("perlu refund");
   });
 
@@ -59,11 +60,11 @@ describe("getAdminNotifications", () => {
     await getAdminNotifications(null, now);
     const since = new Date(now.getTime() - 7 * 86_400_000);
     expect(db.payment.findMany.mock.calls[0][0].where.paidAt).toEqual({ gte: since });
-    expect(JSON.stringify(db.trainerBooking.findMany.mock.calls[0][0].where)).toContain(since.toISOString());
+    expect(JSON.stringify(db.payment.findMany.mock.calls[1][0].where)).toContain(since.toISOString());
   });
 
   it("sorts newest first, caps at 20, keeps seen items unbolded", async () => {
-    db.payment.findMany.mockResolvedValue(
+    db.payment.findMany.mockResolvedValueOnce(
       Array.from({ length: 25 }, (_, i) =>
         membershipPayment(`p${i}`, new Date(now.getTime() - (i + 1) * 3_600_000).toISOString())
       )

@@ -33,6 +33,7 @@ export async function POST(req: Request) {
 
     const result = await processPaymentWebhook({
       orderId,
+      grossAmount: Number(payment.amount),
       gatewayTransactionId: `SIM-${Date.now()}`,
       paymentMethod: "qris_sandbox_sim",
       mappedStatus: status,

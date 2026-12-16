@@ -1,18 +1,12 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Poppins } from "next/font/google";
 import "./globals.css";
 
-const plusJakarta = Plus_Jakarta_Sans({
+const poppins = Poppins({
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
   display: "swap",
   variable: "--font-sans",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["500", "600"],
-  display: "swap",
-  variable: "--font-mono",
 });
 
 export const metadata: Metadata = {
@@ -32,7 +26,7 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      className={`${plusJakarta.className} ${plusJakarta.variable} ${jetbrainsMono.variable} scroll-smooth`}
+      className={`${poppins.className} ${poppins.variable} scroll-smooth`}
     >
       <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
         <a href="#main-content" className="skip-link visually-hidden">

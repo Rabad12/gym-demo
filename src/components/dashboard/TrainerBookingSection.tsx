@@ -263,7 +263,7 @@ export function TrainerBookingSection({
                 </p>
               </div>
               <div className="border-t border-slate-100 px-5 py-4">
-                <Button className="w-full" onClick={() => openBooking(t.id)}>
+                <Button className="w-full bg-[#111312] text-[#F6F7F6] hover:bg-[#242826]" onClick={() => openBooking(t.id)}>
                   Booking Sesi
                 </Button>
               </div>

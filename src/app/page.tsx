@@ -339,12 +339,6 @@ export default async function HomePage() {
 
           <div className="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-8 pt-16 sm:pt-20 pb-14 sm:pb-16 flex flex-col gap-8">
             <div className="max-w-2xl flex flex-col gap-6">
-              <div className="inline-flex items-center gap-2 self-start px-4 py-1 rounded-full bg-[#242826] border border-[#6B726E]/40">
-                <span className="h-2 w-2 rounded-full bg-[#C8F904]" />
-                <span className="text-xs font-semibold text-[#F6F7F6]">
-                  Studio SCBD Jakarta • Buka 24/7
-                </span>
-              </div>
 
               <h1 className="text-[32px] leading-[38px] sm:text-[48px] sm:leading-[54px] font-bold tracking-[-0.02em] text-[#F6F7F6] text-balance">
                 {hero.title}
@@ -359,11 +353,11 @@ export default async function HomePage() {
               <div className="flex flex-wrap items-center gap-4 pt-1">
                 <Link
                   href={primaryHref}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-[#0F766E] text-white hover:bg-[#0F766E]/90 transition-colors text-sm font-semibold"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-[#C8F904] text-[#111312] hover:bg-[#C8F904]/90 transition-colors text-sm font-semibold"
                 >
                   <Zap className="h-4 w-4" aria-hidden="true" />
                   <span>
-                    {user ? "Buka Dashboard Member" : "Mulai Membership Sekarang"}
+                    {user ? "Buka Dashboard Member" : "Buat Akun"}
                   </span>
                 </Link>
                 <Link
@@ -461,7 +455,7 @@ export default async function HomePage() {
                 return (
                   <article
                     key={plan.id}
-                    className={`bg-white rounded-2xl p-6 flex flex-col justify-between gap-6 h-full transition-transform ${highlighted ? "lg:-translate-y-6 shadow-xl" : ""} ${
+                    className={`bg-white rounded-2xl p-6 flex flex-col justify-between gap-6 h-full transition-transform ${highlighted ? "lg:-translate-y-6" : ""} ${
                       highlighted
                         ? "border-2 border-[#C8F904]"
                         : "border border-[#D5D9D7]"

@@ -23,6 +23,7 @@ export interface NormalizedWebhookEvent {
   gatewayTransactionId: string | null;
   paymentMethod: string | null;
   mappedStatus: PaymentStatus;
+  grossAmount: number;
   paidAt: Date | null;
   rawPayload: unknown;
 }

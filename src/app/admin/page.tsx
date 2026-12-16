@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { CalendarCheck, ScanLine, Users, Wallet } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { AdminOperations } from "@/components/admin/AdminOperations";
 import { AdminTrainerSchedule } from "@/components/admin/AdminTrainerSchedule";
@@ -11,7 +12,13 @@ import { formatRupiah } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminPage() {
+const USER_PAGE_SIZE = 20;
+
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; role?: string; page?: string }>;
+}) {
   const user = await getCurrentUser();
   if (!user) redirect("/auth/signout");
   if (user.role !== Role.ADMIN) redirect("/dashboard");
@@ -27,7 +34,6 @@ export default async function AdminPage() {
     confirmedBookingsCount,
     plans,
     contents,
-    users,
     trainers,
     refunds,
     trainerSchedules,
@@ -47,10 +53,6 @@ export default async function AdminPage() {
     }),
     prisma.membershipPlan.findMany({ orderBy: { price: "asc" } }),
     prisma.landingContent.findMany({ orderBy: { sectionKey: "asc" } }),
-    prisma.user.findMany({
-      where: { deletedAt: null },
-      orderBy: { createdAt: "desc" },
-    }),
     prisma.trainerProfile.findMany({
       where: { user: { deletedAt: null } },
       include: { user: { select: { fullName: true, email: true } } },
@@ -73,6 +75,45 @@ export default async function AdminPage() {
     }),
   ]);
 
+  const sp = await searchParams;
+  const role = (["MEMBER", "TRAINER", "ADMIN"] as const).find((r) => r === sp.role);
+  const q = (sp.q ?? "").trim().slice(0, 100);
+  const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  const userWhere = {
+    deletedAt: null,
+    ...(role ? { role } : {}),
+    ...(q
+      ? {
+          OR: [
+            { fullName: { contains: q, mode: "insensitive" as const } },
+            { email: { contains: q, mode: "insensitive" as const } },
+          ],
+        }
+      : {}),
+  };
+  const [users, userTotal, roleCounts] = await Promise.all([
+    prisma.user.findMany({
+      where: userWhere,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * USER_PAGE_SIZE,
+      take: USER_PAGE_SIZE,
+    }),
+    prisma.user.count({ where: userWhere }),
+    prisma.user.groupBy({ by: ["role"], where: { deletedAt: null }, _count: { _all: true } }),
+  ]);
+  const counts: Record<string, number> = { ALL: 0, MEMBER: 0, TRAINER: 0, ADMIN: 0 };
+  for (const r of roleCounts) {
+    counts[r.role] = r._count._all;
+    counts.ALL += r._count._all;
+  }
+  const userPaging = {
+    q,
+    role: role ?? ("ALL" as const),
+    page,
+    pageCount: Math.max(1, Math.ceil(userTotal / USER_PAGE_SIZE)),
+    counts,
+  };
+
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar
@@ -90,36 +131,43 @@ export default async function AdminPage() {
           </div>
           <Link
             href="/admin/check-in"
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#111312] px-4 py-2 text-sm font-semibold text-[#F6F7F6] hover:bg-[#242826]"
           >
+            <ScanLine className="h-4 w-4" aria-hidden="true" />
             Buka Scanner QR Check-in
           </Link>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <p className="text-xs font-semibold text-slate-500">Member Aktif</p>
-            <p className="mt-2 text-2xl font-extrabold text-slate-900">
-              {activeMembersCount}
-            </p>
+          <Card className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Member Aktif</p>
+              <Users className="h-5 w-5 text-emerald-700" aria-hidden="true" />
+            </div>
+            <p className="text-3xl font-extrabold tabular-nums text-slate-900">{activeMembersCount}</p>
           </Card>
-          <Card>
-            <p className="text-xs font-semibold text-slate-500">Check-in Hari Ini</p>
-            <p className="mt-2 text-2xl font-extrabold text-slate-900">
-              {todayCheckInsCount}
-            </p>
+          <Card className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Check-in Hari Ini</p>
+              <ScanLine className="h-5 w-5 text-emerald-700" aria-hidden="true" />
+            </div>
+            <p className="text-3xl font-extrabold tabular-nums text-slate-900">{todayCheckInsCount}</p>
           </Card>
-          <Card>
-            <p className="text-xs font-semibold text-slate-500">Total Pendapatan Lunas</p>
-            <p className="mt-2 text-2xl font-extrabold text-emerald-700">
+          <Card className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total Pendapatan Lunas</p>
+              <Wallet className="h-5 w-5 text-emerald-700" aria-hidden="true" />
+            </div>
+            <p className="text-2xl font-extrabold tabular-nums text-emerald-700">
               {formatRupiah(Number(paidRevenueAgg._sum.amount ?? 0))}
             </p>
           </Card>
-          <Card>
-            <p className="text-xs font-semibold text-slate-500">Booking PT Terkonfirmasi</p>
-            <p className="mt-2 text-2xl font-extrabold text-slate-900">
-              {confirmedBookingsCount}
-            </p>
+          <Card className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Booking PT Terkonfirmasi</p>
+              <CalendarCheck className="h-5 w-5 text-emerald-700" aria-hidden="true" />
+            </div>
+            <p className="text-3xl font-extrabold tabular-nums text-slate-900">{confirmedBookingsCount}</p>
           </Card>
         </div>
 
@@ -168,6 +216,7 @@ export default async function AdminPage() {
             email: u.email,
             role: u.role,
           }))}
+          userPaging={userPaging}
           trainers={trainers.map((t) => ({
             id: t.id,
             fullName: t.user.fullName,
