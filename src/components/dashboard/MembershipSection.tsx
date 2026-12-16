@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Button, Card } from "@/components/ui/primitives";
+import { CheckPaymentButton } from "@/components/dashboard/CheckPaymentButton";
 import { formatJakartaDateTime } from "@/lib/timezone";
 import { formatRupiah } from "@/lib/utils";
 
@@ -258,6 +259,9 @@ export function MembershipSection({
                           Simulasi Lunas
                         </Button>
                       )}
+                    {m.latestPayment?.status === "UNPAID" && (
+                      <CheckPaymentButton orderId={m.latestPayment.orderId} />
+                    )}
                     <Button
                       variant="outline"
                       disabled={busyId === m.id}

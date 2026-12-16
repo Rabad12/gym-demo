@@ -48,7 +48,8 @@ export default async function TrainerPage() {
       <Navbar user={{ id: user.id, fullName: user.fullName, role: user.role }} />
       <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 space-y-6">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">Jadwal Sesi Hari Ini</h1>
+          <p className="text-sm font-semibold text-slate-600">Halo, {user.fullName}</p>
+          <h1 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">Jadwal Sesi Hari Ini</h1>
           <p className="mt-1 text-sm text-slate-600">
             Pantau sesi 1-on-1 yang sudah dibooking member dan lihat jadwal kerja yang ditetapkan admin.
           </p>
