@@ -124,3 +124,15 @@ export function listOpenCashRequests(now: Date) {
     orderBy: { createdAt: "asc" },
   });
 }
+
+/** Props for CashPaymentsPanel. The admin home and the cash tab share this shape. */
+export function cashRequestRows(rows: Awaited<ReturnType<typeof listOpenCashRequests>>) {
+  return rows.map((p) => ({
+    paymentId: p.id,
+    memberName: p.user.fullName,
+    planName: p.userMembership?.plan.name ?? "Membership",
+    amount: Number(p.amount),
+    requestedAt: p.createdAt.toISOString(),
+    expiresAt: p.expiresAt!.toISOString(),
+  }));
+}

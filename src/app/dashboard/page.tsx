@@ -255,6 +255,13 @@ export default async function DashboardPage({
                       cashOpenUntil: isCashRequestOpen(m.payments[0], now)
                         ? m.payments[0].expiresAt!.toISOString()
                         : null,
+                      onlineOpenUntil:
+                        m.payments[0].status === "UNPAID" &&
+                        m.payments[0].paymentMethod !== "CASH" &&
+                        m.payments[0].expiresAt &&
+                        m.payments[0].expiresAt > now
+                          ? m.payments[0].expiresAt.toISOString()
+                          : null,
                     }
                   : null,
               }))}

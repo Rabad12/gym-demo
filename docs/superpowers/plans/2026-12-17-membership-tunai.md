@@ -4,7 +4,7 @@
 
 **Goal:** Bagian 1: member bisa minta bayar tunai di tempat untuk membership, dan admin menerima atau menolaknya dari panel admin, dalam batas 15 menit. Bagian 2 (popup Snap di dashboard) punya rencana tugas sendiri di bagian paling bawah, dan sudah dibangun juga.
 
-**Perubahan saat dibangun (2026-12-17, disetujui pemilik):** kartu pilih pembayaran muncul sebelum order dibuat, jadi tunai bisa dipilih tanpa menunggu order Midtrans habis 15 menit. `POST /api/memberships/cash` karena itu juga menerima `planId`. `/api/payments/sync` menjawab order tunai dari database sendiri, supaya popup "Pembayaran berhasil" muncul.
+**Perubahan saat dibangun (2026-12-17, disetujui pemilik):** kartu pilih pembayaran muncul sebelum order dibuat, jadi tunai bisa dipilih tanpa menunggu order Midtrans habis 15 menit. `POST /api/memberships/cash` karena itu juga menerima `planId`. `/api/payments/sync` menjawab order tunai dari database sendiri, supaya popup "Pembayaran berhasil" muncul. Saat pesanan Midtrans masih berjalan, tombol "Bayar tunai di tempat" diganti "Batalkan pembayaran" (`DELETE /api/memberships/checkout/{paymentId}`). Pembatalan ini mengecek gateway dulu, jadi pembayaran yang sudah masuk tidak dibatalkan, lalu membatalkan pesanan di Midtrans (`POST /v2/{order_id}/cancel`). Tab "Konfirmasi Tunai" (`/admin/tunai`) selalu tampil di menu admin.
 
 **Architecture:** Permintaan tunai disimpan sebagai payment UNPAID dengan `paymentMethod = "CASH"` dan `expiresAt` 15 menit. Konfirmasi admin memakai `processPaymentWebhook` yang sudah ada, jadi aktivasi membership tetap lewat satu jalur. Logika server di `src/lib/payment/cash.ts`; status murni di `cash-status.ts` supaya bisa dipakai komponen klien.
 
@@ -286,7 +286,7 @@ Expected: kode 0.
 # Bagian 2: Popup Snap di dashboard (desain)
 
 Tanggal: 2026-12-17
-Status: disetujui dan dibangun 2026-12-17, pilihan (a). Popup baru aktif setelah client key diisi; sebelum itu tetap pindah halaman.
+Status: kode dibangun dengan pilihan (a) (menurut catatan sebelumnya). Pilihan baru (b) dipilih 2026-12-17, belum dibangun, menunggu persetujuan desain (b). Popup aktif setelah client key diisi; sebelum itu tetap pindah halaman.
 Ukuran: sedang (1 komponen klien baru, perubahan di 3 tombol bayar, tes)
 
 ## Tujuan
@@ -360,9 +360,9 @@ Langkah di dalam kartu, urut dari atas ke bawah:
 
 Tempat kartu: muncul inline di bawah paket atau sesi yang sedang dibayar, setelah member menekan tombol bayar yang sudah ada ("Bayar Paket" atau pesan sesi trainer). Kartu tidak menggantikan tombol apa pun. Tombol di kartu PENDING ("Bayar Ulang" dan "Bayar tunai di tempat") tetap di tempatnya seperti rencana Bagian 1 Task 6, dan "Bayar Ulang" tetap langsung membuka popup Snap. (Keputusan saya. Usulan sebelumnya, kartu menggantikan tombol, ditolak.)
 
-Pilihan yang perlu diputuskan:
-- **(a) Grup hanya info.** Semua metode tetap dipilih di popup Midtrans. Tidak perlu ubah server. Direkomendasikan, sejalan dengan pendekatan A.
-- **(b) Tiap grup membuka popup dengan metode itu saja.** Perlu server mengirim `enabled_payments` saat membuat transaksi. Setiap pilihan kemungkinan butuh order ID baru, karena Midtrans biasanya menolak order ID yang sama dipakai dua kali (perlu dicek di sandbox). Perubahannya ke `createMidtransCheckout` dan alur payment.
+Pilihan (dipilih: b):
+- **(a) Grup hanya info.** Semua metode tetap dipilih di popup Midtrans. Tidak perlu ubah server. Tidak dipilih.
+- **(b) Tiap grup membuka popup dengan metode itu saja.** (Dipilih 2026-12-17.) Perlu server mengirim `enabled_payments` saat membuat transaksi. Setiap pilihan kemungkinan butuh order ID baru, karena Midtrans biasanya menolak order ID yang sama dipakai dua kali (perlu dicek di sandbox). Perubahannya ke `createMidtransCheckout` dan alur payment.
 
 ## Keputusan
 

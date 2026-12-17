@@ -32,6 +32,8 @@ export interface MembershipItem {
     isCash: boolean;
     /** Set while a cash request is waiting at the desk. */
     cashOpenUntil: string | null;
+    /** Set while a Midtrans order is still payable. Cash is not offered then; cancel the order first. */
+    onlineOpenUntil: string | null;
   } | null;
 }
 
@@ -338,13 +340,30 @@ export function MembershipSection({
                     >
                       Bayar Ulang
                     </Button>
-                    <Button
-                      variant="outline"
-                      disabled={busyId === m.id}
-                      onClick={() => void requestCash(m.id, { userMembershipId: m.id })}
-                    >
-                      Bayar tunai di tempat
-                    </Button>
+                    {m.latestPayment?.onlineOpenUntil ? (
+                      <Button
+                        variant="outline"
+                        disabled={busyId === m.id}
+                        onClick={() =>
+                          void handleCash(
+                            m.id,
+                            `/api/memberships/checkout/${m.latestPayment!.id}`,
+                            { method: "DELETE" },
+                            "Pembayaran online dibatalkan. Sekarang kamu bisa bayar tunai di tempat."
+                          )
+                        }
+                      >
+                        Batalkan pembayaran
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        disabled={busyId === m.id}
+                        onClick={() => void requestCash(m.id, { userMembershipId: m.id })}
+                      >
+                        Bayar tunai di tempat
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>

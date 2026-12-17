@@ -5,11 +5,12 @@ import { CalendarCheck, ScanLine, Users, Wallet } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { AdminOperations } from "@/components/admin/AdminOperations";
 import { AdminTrainerSchedule } from "@/components/admin/AdminTrainerSchedule";
+import { AdminTabs } from "@/components/admin/AdminTabs";
 import { CashPaymentsPanel } from "@/components/admin/CashPaymentsPanel";
 import { RefundDoneButton } from "@/components/admin/RefundDoneButton";
 import { Card } from "@/components/ui/primitives";
 import { getCurrentUser } from "@/lib/auth";
-import { listOpenCashRequests } from "@/lib/payment/cash";
+import { cashRequestRows, listOpenCashRequests } from "@/lib/payment/cash";
 import { prisma } from "@/lib/prisma";
 import { formatRupiah } from "@/lib/utils";
 
@@ -143,6 +144,8 @@ export default async function AdminPage({
           </Link>
         </div>
 
+        <AdminTabs active="panel" cashCount={cashRequests.length} />
+
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
@@ -176,16 +179,7 @@ export default async function AdminPage({
           </Card>
         </div>
 
-        <CashPaymentsPanel
-          requests={cashRequests.map((p) => ({
-            paymentId: p.id,
-            memberName: p.user.fullName,
-            planName: p.userMembership?.plan.name ?? "Membership",
-            amount: Number(p.amount),
-            requestedAt: p.createdAt.toISOString(),
-            expiresAt: p.expiresAt!.toISOString(),
-          }))}
-        />
+        <CashPaymentsPanel requests={cashRequestRows(cashRequests)} />
 
         {refunds.length > 0 && (
           <Card className="space-y-3 border-rose-200">
