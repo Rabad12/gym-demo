@@ -4,6 +4,8 @@ import { Shield, Wrench } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { DynamicQrCard } from "@/components/dashboard/DynamicQrCard";
 import { MembershipSection } from "@/components/dashboard/MembershipSection";
+import { PaymentWatcher } from "@/components/dashboard/PaymentWatcher";
+import { recentlyPaidOrderIds } from "@/lib/payment-watch";
 import { TrainerBookingSection } from "@/components/dashboard/TrainerBookingSection";
 import { Badge, Card } from "@/components/ui/primitives";
 import { ResponsiveTable } from "@/components/ui/responsive-table";
@@ -88,6 +90,20 @@ export default async function DashboardPage({
         select: { checkInTime: true },
       }),
     ]);
+
+  // Orders the member is still paying for. The page keeps checking them until one is paid.
+  const openOrderIds = [
+    ...memberships
+      .filter((m) => m.status === "PENDING" && m.payments[0]?.status === "UNPAID")
+      .map((m) => m.payments[0].orderId),
+    ...bookings
+      .filter((b) => b.status === "PENDING_PAYMENT" && b.payments[0]?.status === "UNPAID")
+      .map((b) => b.payments[0].orderId),
+  ];
+  const recentPaidOrderIds = recentlyPaidOrderIds(
+    [...memberships.map((m) => m.payments[0]), ...bookings.map((b) => b.payments[0])],
+    now
+  );
 
   const activeMembership = memberships.find((m) =>
     isMembershipCurrentlyActive(m, now)
@@ -250,6 +266,8 @@ export default async function DashboardPage({
           }))}
           preselectedTrainerId={resolvedSearch.trainer}
         />
+
+        <PaymentWatcher orderIds={openOrderIds} recentPaidOrderIds={recentPaidOrderIds} />
 
         <AttendanceCalendar
           month={monthStr}
