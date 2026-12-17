@@ -1,11 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Clock, X } from "lucide-react";
 import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
 import { isRefundableCancel, lastBookableDate } from "@/lib/booking";
 import { BOOKING_MAX_DAYS, BOOKING_MIN_LEAD_HOURS, CANCEL_REFUND_HOURS } from "@/lib/env";
+import { CheckPaymentButton } from "@/components/dashboard/CheckPaymentButton";
+import { PaymentMethodCard } from "@/components/dashboard/PaymentMethodCard";
+import { openPayment, snapOutcomeMessage } from "@/lib/payment/snap";
 import { formatJakartaDateTime, getTodayJakartaDateStr } from "@/lib/timezone";
 import { formatRupiah } from "@/lib/utils";
 
@@ -48,10 +52,14 @@ export function TrainerBookingSection({
   trainers,
   bookings,
   preselectedTrainerId,
+  page,
+  pageCount,
 }: {
   trainers: TrainerOption[];
   bookings: BookingItem[];
   preselectedTrainerId?: string;
+  page: number;
+  pageCount: number;
 }) {
   const router = useRouter();
   const [trainerId, setTrainerId] = useState<string>(
@@ -112,8 +120,7 @@ export function TrainerBookingSection({
     };
   }, [trainerId, dateStr]);
 
-  async function handleBook(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function handleBook() {
     if (!selectedSlot || !trainerId) return;
 
     setSubmitting(true);
@@ -135,10 +142,6 @@ export function TrainerBookingSection({
         throw new Error(data.error ?? "Gagal memesan sesi trainer.");
       }
 
-      if (data.checkout?.redirectUrl) {
-        window.location.assign(data.checkout.redirectUrl); // same tab: popups after an await are blocked on mobile
-      }
-
       setFeedback({
         type: "info",
         text: `Slot dikunci selama 15 menit (${data.payment.orderId}). Selesaikan pembayaran untuk konfirmasi.`,
@@ -147,7 +150,11 @@ export function TrainerBookingSection({
       });
       setSelectedSlot(null);
       setNotes("");
-      dialogRef.current?.close();
+      dialogRef.current?.close(); // before Snap opens: an open dialog would cover the popup
+      openPayment(data.checkout, (outcome) => {
+        setFeedback({ type: outcome === "error" ? "error" : "info", text: snapOutcomeMessage(outcome) });
+        if (outcome === "success" || outcome === "pending") router.refresh();
+      });
       router.refresh();
     } catch (err) {
       setFeedback({
@@ -295,7 +302,7 @@ export function TrainerBookingSection({
                 </p>
               </div>
               <div className="border-t border-slate-100 px-5 py-4">
-                <Button className="w-full" onClick={() => openBooking(t.id)}>
+                <Button className="w-full bg-[#111312] text-[#F6F7F6] hover:bg-[#242826]" onClick={() => openBooking(t.id)}>
                   Booking Sesi
                 </Button>
               </div>
@@ -331,7 +338,7 @@ export function TrainerBookingSection({
 
           {feedbackView}
 
-        <form onSubmit={handleBook} className="mt-5 space-y-5">
+        <form onSubmit={(e) => e.preventDefault()} className="mt-5 space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label htmlFor="booking-trainer">Pilih Personal Trainer</Label>
@@ -425,17 +432,19 @@ export function TrainerBookingSection({
             </p>
           )}
 
-          <Button
-            type="submit"
-            disabled={!selectedSlot || submitting}
-            className="w-full sm:w-auto"
-          >
-            {submitting
-              ? "Mengunci Slot..."
-              : selectedSlot && activeTrainer
-                ? `Booking ${selectedSlot.label} (${formatRupiah(activeTrainer.hourlyRate)})`
-                : "Pilih Slot Terlebih Dahulu"}
-          </Button>
+          {selectedSlot && activeTrainer ? (
+            <PaymentMethodCard
+              item={`Sesi ${activeTrainer.fullName}`}
+              detail={formatJakartaDateTime(selectedSlot.startIso)}
+              price={activeTrainer.hourlyRate}
+              busy={submitting}
+              onOnline={() => void handleBook()}
+            />
+          ) : (
+            <Button disabled className="w-full sm:w-auto">
+              Pilih Slot Terlebih Dahulu
+            </Button>
+          )}
         </form>
         </div>
       </dialog>
@@ -495,6 +504,9 @@ export function TrainerBookingSection({
                         Simulasi Lunas
                       </Button>
                     )}
+                  {b.status === "PENDING_PAYMENT" && b.latestOrderId && (
+                    <CheckPaymentButton orderId={b.latestOrderId} />
+                  )}
                   {(b.status === "PENDING_PAYMENT" || (b.status === "CONFIRMED" && !b.hasStarted)) && (
                     <Button
                       variant="outline"
@@ -508,6 +520,23 @@ export function TrainerBookingSection({
               </div>
             ))}
           </div>
+          {pageCount > 1 && (
+            <nav aria-label="Halaman booking" className="mt-4 flex items-center justify-center gap-4 text-sm">
+              {page > 1 && (
+                <Link scroll={false} href={`/dashboard?bookingPage=${page - 1}`} className="py-2 font-semibold text-slate-900 underline">
+                  Sebelumnya
+                </Link>
+              )}
+              <span className="tabular-nums text-slate-600">
+                Halaman {page} dari {pageCount}
+              </span>
+              {page < pageCount && (
+                <Link scroll={false} href={`/dashboard?bookingPage=${page + 1}`} className="py-2 font-semibold text-slate-900 underline">
+                  Berikutnya
+                </Link>
+              )}
+            </nav>
+          )}
         </Card>
       )}
     </div>

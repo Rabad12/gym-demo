@@ -90,6 +90,8 @@ Dokumen ini mengunci keputusan arsitektur dari hasil review [plangymdemo.md](fil
   - Jika `Payment.status` sudah `PAID`, webhook ulang diabaikan dengan aman (`200 OK`).
   - Jika `PAID`, simpan `paidAt`, `paymentMethod`, `rawPayload`, lalu aktifkan `UserMembership` atau konfirmasi `TrainerBooking` dalam transaksi atomik yang sama.
   - Jika `FAILED` / `EXPIRED`, perbarui status `Payment`; untuk `TrainerBooking` yang masih `PENDING_PAYMENT`, lepaskan slot (`CANCELLED`).
+- **FR-4.5**: Membership bisa dibayar **tunai di tempat**. Member mengajukan (berlaku 15 menit), admin menekan "Terima tunai" setelah memegang uangnya, dan aktivasi lewat proses yang sama dengan pembayaran online. Tunai dan online tidak bisa terbuka bersamaan untuk satu membership.
+- **FR-4.6**: Pembayaran online membuka popup Midtrans Snap di dashboard. Tanpa client key atau kalau popup gagal dimuat, member diarahkan ke halaman Midtrans. Status lunas selalu dari server, bukan dari popup.
 
 ### Epic 5: Absensi QR Code Dinamis
 

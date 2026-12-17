@@ -93,6 +93,8 @@ export async function processPaymentWebhook(
             `[webhook] REFUND NEEDED: membership ${membership.id} already active, extra payment orderId=${event.orderId}`
           );
         } else {
+          // Serialize activations per member, so two payments cannot stack on the same end date.
+          await tx.user.update({ where: { id: payment.userId }, data: { updatedAt: now } });
           const latestActive = await tx.userMembership.findFirst({
             where: {
               userId: payment.userId,

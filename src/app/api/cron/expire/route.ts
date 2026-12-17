@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api-response";
+import { PAYMENT_WINDOW_MINUTES } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 
 // Membership PENDING yang checkout-nya lebih dari 15 menit tidak akan dibayar lagi (Midtrans sudah expire).
-const PENDING_CHECKOUT_MS = 15 * 60 * 1000;
+const PENDING_CHECKOUT_MS = PAYMENT_WINDOW_MINUTES * 60 * 1000;
 
 export async function GET(req: Request) {
   try {
@@ -45,6 +46,8 @@ export async function GET(req: Request) {
           where: {
             status: "PENDING",
             createdAt: { lt: new Date(now.getTime() - PENDING_CHECKOUT_MS) },
+            // The membership can be older than its cash request, which is still waiting at the desk.
+            payments: { none: { paymentMethod: "CASH", status: "UNPAID", expiresAt: { gt: now } } },
           },
           data: { status: "CANCELLED" },
         }),

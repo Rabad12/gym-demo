@@ -1,11 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
-import {
-  fetchMidtransStatus,
-  mapMidtransTransactionStatus,
-} from "@/lib/payment/midtrans";
-import { processPaymentWebhook } from "@/lib/payment/webhook";
+import { syncPaymentFromGateway } from "@/lib/payment/sync";
+import { prisma } from "@/lib/prisma";
 
 // Only the order id is read from the notification: anyone can POST here,
 // so the status itself comes from Midtrans' API (no signature to verify).
@@ -17,33 +14,23 @@ export async function POST(req: Request) {
   try {
     const { order_id } = midtransWebhookSchema.parse(await req.json());
 
-    const status = await fetchMidtransStatus(order_id);
-    if (!status) {
+    // Anyone can send any order_id, so only orders we created are worth a call to Midtrans.
+    // Unknown ones get 200, the same as the payment processor, so Midtrans stops retrying.
+    const known = await prisma.payment.findUnique({
+      where: { orderId: order_id },
+      select: { id: true },
+    });
+    if (!known) {
+      return NextResponse.json({ handled: false, alreadyProcessed: false, paymentId: "", status: "" });
+    }
+
+    const result = await syncPaymentFromGateway(order_id);
+    if (!result) {
       return NextResponse.json(
         { error: "Transaksi tidak ditemukan di Midtrans." },
         { status: 404 }
       );
     }
-
-    const mappedStatus = mapMidtransTransactionStatus(
-      status.transaction_status,
-      status.fraud_status
-    );
-
-    const result = await processPaymentWebhook({
-      orderId: status.order_id,
-      gatewayTransactionId: status.transaction_id ?? null,
-      paymentMethod: status.payment_type ?? null,
-      mappedStatus,
-      grossAmount: Number(status.gross_amount),
-      // Midtrans sends "YYYY-MM-DD HH:mm:ss" in WIB with no zone.
-      paidAt: status.settlement_time
-        ? new Date(`${status.settlement_time.replace(" ", "T")}+07:00`)
-        : mappedStatus === "PAID"
-          ? new Date()
-          : null,
-      rawPayload: status,
-    });
 
     return NextResponse.json(result);
   } catch (err) {

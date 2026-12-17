@@ -1,0 +1,69 @@
+// Midtrans Snap popup. Nothing here decides whether an order is paid: that always comes from the server.
+export type SnapOutcome = "success" | "pending" | "error" | "close";
+
+interface SnapOptions {
+  onSuccess: () => void;
+  onPending: () => void;
+  onError: () => void;
+  onClose: () => void;
+}
+
+declare global {
+  interface Window {
+    snap?: { pay: (token: string, options: SnapOptions) => void };
+  }
+}
+
+export function snapScriptUrl(clientKey: string | undefined): string | null {
+  if (!clientKey) return null;
+  return clientKey.startsWith("SB-")
+    ? "https://app.sandbox.midtrans.com/snap/snap.js"
+    : "https://app.midtrans.com/snap/snap.js";
+}
+
+// Stored payment pages look like https://app.sandbox.midtrans.com/snap/v4/redirection/{token}
+export function snapTokenFromRedirect(redirectUrl: string): string | null {
+  if (!URL.canParse(redirectUrl)) return null;
+  return /\/redirection\/([^/]+)/.exec(new URL(redirectUrl).pathname)?.[1] ?? null;
+}
+
+export interface CheckoutInfo {
+  gateway?: string;
+  token?: string | null;
+  redirectUrl?: string | null;
+}
+
+export function snapTokenForCheckout(checkout: CheckoutInfo | undefined): string | null {
+  if (checkout?.gateway !== "midtrans") return null;
+  return checkout.token ?? snapTokenFromRedirect(checkout.redirectUrl ?? "");
+}
+
+const MESSAGES: Record<SnapOutcome, string> = {
+  success: "Pembayaran diterima, sedang dicek.",
+  pending: "Pembayaran diterima, sedang dicek.",
+  close: "Pembayaran belum selesai. Bisa dilanjutkan dari kartu ini.",
+  error: "Pembayaran gagal dibuka. Coba lagi.",
+};
+
+export function snapOutcomeMessage(outcome: SnapOutcome): string {
+  return MESSAGES[outcome];
+}
+
+/** False when Snap has not loaded; the caller then uses the payment page instead. */
+export function payWithSnap(token: string, onOutcome: (outcome: SnapOutcome) => void): boolean {
+  if (!window.snap) return false;
+  window.snap.pay(token, {
+    onSuccess: () => onOutcome("success"),
+    onPending: () => onOutcome("pending"),
+    onError: () => onOutcome("error"),
+    onClose: () => onOutcome("close"),
+  });
+  return true;
+}
+
+/** Popup when possible, otherwise Midtrans' own page. The mock gateway has neither. */
+export function openPayment(checkout: CheckoutInfo | undefined, onOutcome: (outcome: SnapOutcome) => void): void {
+  const token = snapTokenForCheckout(checkout);
+  if (token && payWithSnap(token, onOutcome)) return;
+  if (checkout?.redirectUrl) window.location.assign(checkout.redirectUrl); // same tab: popups after an await are blocked on mobile
+}

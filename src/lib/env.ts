@@ -4,6 +4,10 @@ export const BOOKING_HOLD_MINUTES = 15;
 export const BOOKING_MIN_LEAD_HOURS = 3;
 export const BOOKING_MAX_DAYS = 14;
 export const CANCEL_REFUND_HOURS = 12;
+// How long a member has to pay an order. Midtrans expires its page after the same time.
+export const PAYMENT_WINDOW_MINUTES = 15;
+// How long an admin has to accept a cash request.
+export const CASH_REQUEST_MINUTES = 15;
 
 export function getRequiredEnv(name: string): string {
   const value = process.env[name];

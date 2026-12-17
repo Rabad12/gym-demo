@@ -13,6 +13,19 @@
   --color-emerald-700: #aed800;
   --color-emerald-800: #4d6200;
   --color-slate-900: #0d0d0d;
+  --animate-pay-spin-in: pay-spin-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Pembayaran berhasil: lingkaran centang berputar masuk sekali. */
+@keyframes pay-spin-in {
+  from {
+    opacity: 0;
+    transform: rotate(-360deg) scale(0.3);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
 }
 
 details summary::-webkit-details-marker {

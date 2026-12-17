@@ -1,0 +1,369 @@
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Apex Gym — Dashboard Trainer</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#111312',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#242826',
+        'on-primary-container': '#F6F7F6',
+        'secondary': '#0F766E',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#CCFBF1',
+        'on-secondary-container': '#115E59',
+        'accent-lime': '#C8F904',
+        'on-accent-lime': '#111312',
+        'tertiary': '#4338CA',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#E0E7FF',
+        'on-tertiary-container': '#312E81',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+        'success': '#0F766E',
+        'on-success': '#FFFFFF',
+        'success-container': '#CCFBF1',
+        'on-success-container': '#115E59',
+        'warning': '#92400E',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'background': '#F6F7F6',
+        'on-background': '#111312',
+        'surface': '#F6F7F6',
+        'surface-dim': '#DFE2E0',
+        'surface-bright': '#FFFFFF',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#ECEEED',
+        'surface-container': '#E4E7E5',
+        'surface-container-high': '#DCE0DD',
+        'surface-container-highest': '#D5D9D7',
+        'on-surface': '#111312',
+        'surface-variant': '#E4E7E5',
+        'on-surface-variant': '#4B524F',
+        'outline': '#6B726E',
+        'outline-variant': '#D5D9D7',
+        'inverse-surface': '#0D0F0E',
+        'inverse-on-surface': '#F6F7F6',
+        'inverse-primary': '#C8F904',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '16px',
+        'md': '16px',
+        'lg': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Shared App Shell Header -->
+  <header class="sticky top-0 z-40 bg-inverse-surface text-inverse-on-surface border-b border-primary-container">
+    <div class="max-w-7xl mx-auto px-page-margin h-16 flex items-center justify-between gap-gutter-lg">
+      <div class="flex items-center gap-gutter-md">
+        <a href="../apex-gym-landing/ApexGymLanding.html" class="flex items-center gap-gutter-sm">
+          <span class="w-9 h-9 rounded-sm bg-accent-lime text-on-accent-lime inline-flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">fitness_center</span>
+          </span>
+          <span data-design-text-token="title-lg" class="font-title text-title-lg text-inverse-on-surface">Apex Gym</span>
+        </a>
+        <span class="px-gutter-sm py-gutter-xs rounded-full bg-primary-container text-accent-lime">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Portal Trainer</span>
+        </span>
+      </div>
+
+      <nav aria-label="Navigasi trainer" class="hidden md:flex items-center gap-gutter-lg">
+        <a href="#jadwal-hari-ini" data-design-text-token="label-lg" class="font-label text-label-lg text-accent-lime border-b-2 border-accent-lime py-5">Jadwal Sesi</a>
+        <a href="#jadwal-tugas" data-design-text-token="label-lg" class="font-label text-label-lg text-inverse-on-surface/80 hover:text-accent-lime transition-colors duration-state-change py-5">Jadwal Tugas</a>
+        <a href="#daftar-klien" data-design-text-token="label-lg" class="font-label text-label-lg text-inverse-on-surface/80 hover:text-accent-lime transition-colors duration-state-change py-5">Daftar Klien</a>
+      </nav>
+
+      <div class="flex items-center gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDZSE5Q9J0BKg4Yg9Pgo4acNe5u_oiC8CATJ6z3MPPaeLjGCymUH5UJPwhcJmKTWjHo96Smgh5Ap5P2Wt9xbFSyiwCAUKvfOTb-DDX8i4x6uzf9c0D77Ybtr6NEmXPkJLkm7cozgW7l1NowN30Gl7qT1FRDBCHktsvKQaRslpyvnktGoUIJVtkF0tNe6chTjUBkPfDJQeTdch8Qa9AiO2CsTlfNjRPf7GgOMlLNrw_Mvv5jnw" alt="Rizky Pratama, CSCS" class="w-9 h-9 rounded-full object-cover object-top border border-primary-container">
+          <div class="hidden sm:flex flex-col">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-inverse-on-surface">Rizky Pratama, CSCS</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-accent-lime">Tarif Rp 250.000/jam</span>
+          </div>
+        </div>
+        <a href="../apex-gym-landing/ApexGymLanding.html" class="px-gutter-md py-gutter-sm rounded-sm bg-primary-container text-inverse-on-surface border border-outline/40 hover:bg-primary transition-colors duration-state-change">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Keluar</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-page-margin py-gutter-xl flex flex-col gap-section">
+
+    <!-- Page Header -->
+    <div id="jadwal-hari-ini" class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+      <div class="flex flex-col gap-gutter-xs">
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">
+          Jadwal &amp; Klien Hari Ini
+        </h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+          Pantau sesi 1-on-1 yang sudah dibooking member dan lihat jadwal tugas yang ditetapkan oleh Admin.
+        </p>
+      </div>
+      <span class="px-gutter-md py-gutter-sm rounded-full bg-success-container text-on-success-container inline-flex items-center gap-gutter-xs self-start sm:self-auto">
+        <span class="w-2 h-2 rounded-full bg-secondary"></span>
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Status: Tersedia Hari Ini</span>
+      </span>
+    </div>
+
+    <!-- 3 KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-lg">
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface-container-lowest border border-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-sm">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">SESI HARI INI</span>
+        <span data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-on-surface tabular-nums">5 Sesi</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary">2 selesai • 3 terjadwal</span>
+      </article>
+
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface-container-lowest border border-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-sm">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">KLIEN AKTIF</span>
+        <span data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-on-surface tabular-nums">14</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Rating rata-rata 4.9 / 5</span>
+      </article>
+
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-inverse-surface text-inverse-on-surface border border-primary-container rounded p-gutter-lg flex flex-col gap-gutter-sm">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-inverse-on-surface/70">PENDAPATAN BULAN INI</span>
+        <span data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-accent-lime tabular-nums">Rp 8.750.000</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-inverse-on-surface/75">35 sesi terkonfirmasi</span>
+      </article>
+    </section>
+
+    <!-- Middle 12-Col Split: Jadwal Sesi + Atur Slot Kosong -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+      <!-- Left: Jadwal Sesi 1-on-1 (7 cols) -->
+      <div class="lg:col-span-7 flex flex-col gap-gutter-md">
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">
+          Agenda Sesi Hari Ini (WIB)
+        </h2>
+
+        <div class="flex flex-col gap-gutter-md">
+          <article class="bg-surface-container-lowest border border-outline-variant rounded p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md">
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md bg-primary text-accent-lime px-gutter-md py-gutter-sm rounded-sm tabular-nums">17:00 WIB</span>
+              <div class="flex flex-col">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Raka Pratama</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Upper Body Hypertrophy • Zona Rack A</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-gutter-sm">
+              <span class="px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-md">Terkonfirmasi</span>
+              <button type="button" class="px-gutter-md py-gutter-xs rounded-sm bg-primary text-on-primary hover:bg-primary-container transition-colors duration-state-change font-label text-label-md">Mulai Sesi</button>
+            </div>
+          </article>
+
+          <article class="bg-surface-container-lowest border border-outline-variant rounded p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md">
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md bg-surface-container-low text-on-surface px-gutter-md py-gutter-sm rounded-sm tabular-nums">18:30 WIB</span>
+              <div class="flex flex-col">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Bagas Saputra</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Menunggu pembayaran member (kunci 15m)</span>
+              </div>
+            </div>
+            <span class="px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-md self-start sm:self-auto">Terkunci 15m</span>
+          </article>
+
+          <article class="bg-surface-container-lowest border border-outline-variant rounded p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md">
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md bg-surface-container-low text-on-surface px-gutter-md py-gutter-sm rounded-sm tabular-nums">20:00 WIB</span>
+              <div class="flex flex-col">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Dina Kartika</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Deadlift Technique &amp; Core • Zona Rack B</span>
+              </div>
+            </div>
+            <span class="px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-md self-start sm:self-auto">Terkonfirmasi</span>
+          </article>
+        </div>
+      </div>
+
+      <!-- Right: Jadwal Tugas dari Admin (Read-only, 5 cols) -->
+      <article id="jadwal-tugas" class="lg:col-span-5 bg-surface-container-lowest border border-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Jadwal Tugas dari Admin (WIB)</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">
+              Jam buka/tutup slot dikelola oleh Admin Studio. Hubungi Admin jika perlu penyesuaian shift.
+            </p>
+          </div>
+          <span class="px-gutter-sm py-gutter-xs rounded-full bg-surface-container-low text-on-surface-variant shrink-0">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Ditetapkan Admin</span>
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <div class="px-gutter-md py-gutter-sm rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">07:00 WIB • Buka</div>
+          <div class="px-gutter-md py-gutter-sm rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">09:00 WIB • Buka</div>
+          <div class="px-gutter-md py-gutter-sm rounded-sm bg-surface-container-low text-on-surface-variant border border-outline-variant font-mono text-mono-md tabular-nums">11:00 WIB • Libur</div>
+          <div class="px-gutter-md py-gutter-sm rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">14:00 WIB • Buka</div>
+          <div class="px-gutter-md py-gutter-sm rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">16:00 WIB • Buka</div>
+          <div class="px-gutter-md py-gutter-sm rounded-sm bg-surface-container-low text-on-surface-variant border border-outline-variant font-mono text-mono-md tabular-nums">19:00 WIB • Tutup</div>
+        </div>
+      </article>
+
+    </section>
+
+    <!-- Bottom: Daftar Klien & Progres -->
+    <section id="daftar-klien" class="flex flex-col gap-gutter-md">
+      <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">
+        Daftar Klien &amp; Progres Latihan
+      </h2>
+
+      <div data-component-id="table-interactive" data-component-type="table" data-component-variant="interactive" class="w-full overflow-x-auto bg-surface-container-lowest border border-outline-variant rounded">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-surface-container-low border-b border-outline-variant">
+            <tr>
+              <th scope="col" class="px-gutter-md py-gutter-sm text-on-surface-variant">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Member</span>
+              </th>
+              <th scope="col" class="px-gutter-md py-gutter-sm text-on-surface-variant">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Program</span>
+              </th>
+              <th scope="col" class="px-gutter-md py-gutter-sm text-on-surface-variant">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Sisa Sesi</span>
+              </th>
+              <th scope="col" class="px-gutter-md py-gutter-sm text-on-surface-variant">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Catatan Terakhir</span>
+              </th>
+              <th scope="col" class="px-gutter-md py-gutter-sm text-right text-on-surface-variant">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Aksi</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant">
+            <tr class="hover:bg-surface-container-low transition-colors duration-state-change">
+              <td class="px-gutter-md py-gutter-md">
+                <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Raka Pratama</span>
+              </td>
+              <td class="px-gutter-md py-gutter-md">
+                <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Hypertrophy Split 4x</span>
+              </td>
+              <td class="px-gutter-md py-gutter-md tabular-nums">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface">3 / 8 sesi</span>
+              </td>
+              <td class="px-gutter-md py-gutter-md">
+                <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Bench press naik ke 75 kg (3x8)</span>
+              </td>
+              <td class="px-gutter-md py-gutter-md text-right">
+                <button type="button" class="px-gutter-sm py-gutter-xs rounded-sm border border-outline-variant text-on-surface hover:bg-surface-container transition-colors duration-state-change font-label text-label-md">Catat Progres</button>
+              </td>
+            </tr>
+            <tr class="hover:bg-surface-container-low transition-colors duration-state-change">
+              <td class="px-gutter-md py-gutter-md">
+                <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Dina Kartika</span>
+              </td>
+              <td class="px-gutter-md py-gutter-md">
+                <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Strength &amp; Posture</span>
+              </td>
+              <td class="px-gutter-md py-gutter-md tabular-nums">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface">6 / 12 sesi</span>
+              </td>
+              <td class="px-gutter-md py-gutter-md">
+                <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">RDL 60 kg stabil, fokus kontrol napas</span>
+              </td>
+              <td class="px-gutter-md py-gutter-md text-right">
+                <button type="button" class="px-gutter-sm py-gutter-xs rounded-sm border border-outline-variant text-on-surface hover:bg-surface-container transition-colors duration-state-change font-label text-label-md">Catat Progres</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    function toggleSlot(btn) {
+      var text = btn.textContent;
+      if (text.indexOf('Buka') !== -1) {
+        btn.textContent = text.replace('Buka', 'Tutup');
+        btn.className = 'px-gutter-md py-gutter-sm rounded-sm bg-surface-container-low text-on-surface-variant border border-outline-variant font-mono text-mono-md tabular-nums';
+      } else {
+        btn.textContent = text.replace('Tutup', 'Buka');
+        btn.className = 'px-gutter-md py-gutter-sm rounded-sm bg-accent-lime text-on-accent-lime font-mono text-mono-md tabular-nums';
+      }
+    }
+  </script>
+
+
+</body></html>

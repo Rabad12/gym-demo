@@ -4,11 +4,16 @@ import { Shield, Wrench } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { DynamicQrCard } from "@/components/dashboard/DynamicQrCard";
 import { MembershipSection } from "@/components/dashboard/MembershipSection";
+import { MidtransSnapScript } from "@/components/dashboard/MidtransSnapScript";
+import { PaymentWatcher } from "@/components/dashboard/PaymentWatcher";
+import { recentlyPaidOrderIds, watchedBookingWhere } from "@/lib/payment-watch";
 import { TrainerBookingSection } from "@/components/dashboard/TrainerBookingSection";
 import { Badge, Card } from "@/components/ui/primitives";
 import { ResponsiveTable } from "@/components/ui/responsive-table";
 import { getCurrentUser } from "@/lib/auth";
 import { isMembershipCurrentlyActive } from "@/lib/membership";
+import { BOOKING_PAGE_SIZE, clampPage, pageCountFor } from "@/lib/pagination";
+import { isCashRequestOpen } from "@/lib/payment/cash-status";
 import { prisma } from "@/lib/prisma";
 import {
   formatJakartaDateTime,
@@ -24,7 +29,7 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ plan?: string; trainer?: string; bulan?: string | string[] }>;
+  searchParams: Promise<{ plan?: string; trainer?: string; bookingPage?: string; bulan?: string | string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user) {
@@ -42,7 +47,13 @@ export default async function DashboardPage({
   const minMonth = getTodayJakartaDateStr(user.createdAt).slice(0, 7);
   const monthStr = pickMonth(resolvedSearch.bulan, minMonth, currentMonth);
 
-  const [plans, memberships, trainers, bookings, attendances, monthCheckIns] =
+  const bookingPageCount = pageCountFor(
+    await prisma.trainerBooking.count({ where: { memberId: user.id } }),
+    BOOKING_PAGE_SIZE
+  );
+  const bookingPage = clampPage(resolvedSearch.bookingPage, bookingPageCount);
+
+  const [plans, memberships, trainers, bookings, watchedBookings, attendances, monthCheckIns] =
     await Promise.all([
       prisma.membershipPlan.findMany({
         where: { isActive: true },
@@ -67,8 +78,13 @@ export default async function DashboardPage({
           trainer: { include: { user: { select: { fullName: true } } } },
           payments: { orderBy: { createdAt: "desc" } },
         },
-        orderBy: { sessionStart: "desc" },
-        take: 20,
+        orderBy: { createdAt: "desc" },
+        skip: (bookingPage - 1) * BOOKING_PAGE_SIZE,
+        take: BOOKING_PAGE_SIZE,
+      }),
+      prisma.trainerBooking.findMany({
+        where: watchedBookingWhere(user.id, now),
+        select: { status: true, payments: { orderBy: { createdAt: "desc" }, take: 1 } },
       }),
       prisma.attendance.findMany({
         where: { userId: user.id },
@@ -89,9 +105,34 @@ export default async function DashboardPage({
       }),
     ]);
 
+  // Orders the member is still paying for. The page keeps checking them until one is paid.
+  const openOrderIds = [
+    ...memberships
+      .filter((m) => m.status === "PENDING" && m.payments[0]?.status === "UNPAID")
+      .map((m) => m.payments[0].orderId),
+    ...watchedBookings
+      .filter((b) => b.status === "PENDING_PAYMENT" && b.payments[0]?.status === "UNPAID")
+      .map((b) => b.payments[0].orderId),
+  ];
+  const recentPaidOrderIds = recentlyPaidOrderIds(
+    [...memberships.map((m) => m.payments[0]), ...watchedBookings.map((b) => b.payments[0])],
+    now
+  );
+
   const activeMembership = memberships.find((m) =>
     isMembershipCurrentlyActive(m, now)
   );
+  // Progress bar: sisa hari dari total panjang membership (tanggal mulai sampai berakhir).
+  const DAY_MS = 86_400_000;
+  const membershipStart = activeMembership?.startDate ?? null;
+  const membershipEnd = activeMembership?.endDate ?? null;
+  const totalDays =
+    membershipStart && membershipEnd
+      ? Math.round((membershipEnd.getTime() - membershipStart.getTime()) / DAY_MS)
+      : 0;
+  const daysLeft = membershipEnd
+    ? Math.max(0, Math.ceil((membershipEnd.getTime() - now.getTime()) / DAY_MS))
+    : 0;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -165,6 +206,22 @@ export default async function DashboardPage({
                     </p>
                   </div>
                   <Badge tone="emerald">AKTIF</Badge>
+                  {totalDays > 0 && (
+                    <div className="w-full space-y-2">
+                      <div className="flex items-center justify-between text-xs font-semibold text-emerald-950">
+                        <span>Sisa Masa Aktif</span>
+                        <span className="tabular-nums">
+                          {daysLeft} / {totalDays} hari
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-white">
+                        <div
+                          className="h-full rounded-full bg-teal-700"
+                          style={{ width: `${Math.min(100, (daysLeft / totalDays) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="mt-3 rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">
@@ -194,6 +251,10 @@ export default async function DashboardPage({
                       orderId: m.payments[0].orderId,
                       status: m.payments[0].status,
                       amount: Number(m.payments[0].amount),
+                      isCash: m.payments[0].paymentMethod === "CASH",
+                      cashOpenUntil: isCashRequestOpen(m.payments[0], now)
+                        ? m.payments[0].expiresAt!.toISOString()
+                        : null,
                     }
                   : null,
               }))}
@@ -229,7 +290,12 @@ export default async function DashboardPage({
                 : null,
           }))}
           preselectedTrainerId={resolvedSearch.trainer}
+          page={bookingPage}
+          pageCount={bookingPageCount}
         />
+
+        <MidtransSnapScript />
+        <PaymentWatcher orderIds={openOrderIds} recentPaidOrderIds={recentPaidOrderIds} />
 
         <AttendanceCalendar
           month={monthStr}

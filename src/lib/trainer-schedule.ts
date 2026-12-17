@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ClientError } from "./errors";
 import type { ScheduleWindow } from "./booking";
+import { scheduleProblem } from "./schedule-rules";
 
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
@@ -12,23 +13,10 @@ export const schedulesSchema = z.array(
   })
 );
 
-/** Throws a user-facing error for backwards or overlapping shifts. "HH:mm" strings compare correctly as text. */
+/** Throws a user-facing error for backwards or overlapping shifts. */
 export function assertValidSchedules(schedules: ScheduleWindow[]): void {
-  if (schedules.some((s) => s.startTime >= s.endTime)) {
-    throw new ClientError("Jam mulai harus lebih awal dari jam selesai.");
-  }
-  const overlaps = schedules.some((a, i) =>
-    schedules.some(
-      (b, j) =>
-        i < j &&
-        a.dayOfWeek === b.dayOfWeek &&
-        a.startTime < b.endTime &&
-        b.startTime < a.endTime
-    )
-  );
-  if (overlaps) {
-    throw new ClientError("Ada jam kerja yang tumpang tindih di hari yang sama.");
-  }
+  const problem = scheduleProblem(schedules);
+  if (problem) throw new ClientError(problem);
 }
 
 /** Shifts sent as a JSON string inside a multipart form. At least one is required. */

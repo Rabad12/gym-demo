@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Button, Card } from "@/components/ui/primitives";
-import { formatJakartaDateTime } from "@/lib/timezone";
+import { CheckPaymentButton } from "@/components/dashboard/CheckPaymentButton";
+import { PaymentMethodCard } from "@/components/dashboard/PaymentMethodCard";
+import { openPayment, snapOutcomeMessage, type SnapOutcome } from "@/lib/payment/snap";
+import { formatJakartaDateTime, formatJakartaTime } from "@/lib/timezone";
 import { formatRupiah } from "@/lib/utils";
 
 export interface PlanItem {
@@ -26,6 +29,9 @@ export interface MembershipItem {
     orderId: string;
     status: string;
     amount: number;
+    isCash: boolean;
+    /** Set while a cash request is waiting at the desk. */
+    cashOpenUntil: string | null;
   } | null;
 }
 
@@ -45,8 +51,39 @@ export function MembershipSection({
     text: string;
     orderId?: string;
     gateway?: string;
-    redirectUrl?: string | null;
   } | null>(null);
+  const [payingPlanId, setPayingPlanId] = useState<string | null>(null);
+
+  function handleOutcome(outcome: SnapOutcome) {
+    setFeedback({ type: outcome === "error" ? "error" : "info", text: snapOutcomeMessage(outcome) });
+    if (outcome === "success" || outcome === "pending") router.refresh();
+  }
+
+  async function handleCash(busyKey: string, url: string, init: RequestInit, okText: string) {
+    setBusyId(busyKey);
+    setFeedback(null);
+    try {
+      const res = await fetch(url, init);
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Permintaan tunai gagal.");
+      setPayingPlanId(null);
+      setFeedback({ type: "info", text: okText });
+      router.refresh();
+    } catch (err) {
+      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Terjadi kesalahan." });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function requestCash(busyKey: string, body: { planId: string } | { userMembershipId: string }) {
+    return handleCash(
+      busyKey,
+      "/api/memberships/cash",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+      "Permintaan tunai terkirim. Bayar ke admin di meja gym."
+    );
+  }
 
   async function handleCheckout(planId: string) {
     setBusyId(planId);
@@ -61,18 +98,15 @@ export function MembershipSection({
       if (!res.ok) {
         throw new Error(data.error ?? "Gagal membuat transaksi membership.");
       }
-
-      if (data.checkout?.redirectUrl) {
-        window.location.assign(data.checkout.redirectUrl); // same tab: popups after an await are blocked on mobile
-      }
+      setPayingPlanId(null);
 
       setFeedback({
         type: "info",
         text: `Transaksi ${data.payment.orderId} berhasil dibuat (${formatRupiah(data.payment.amount)}).`,
         orderId: data.payment.orderId,
         gateway: data.checkout?.gateway,
-        redirectUrl: data.checkout?.redirectUrl,
       });
+      openPayment(data.checkout, handleOutcome);
       router.refresh();
     } catch (err) {
       setFeedback({
@@ -100,15 +134,13 @@ export function MembershipSection({
       if (!res.ok) {
         throw new Error(data.error ?? "Gagal membuat pembayaran ulang.");
       }
-      if (data.checkout?.redirectUrl) {
-        window.location.assign(data.checkout.redirectUrl); // same tab: popups after an await are blocked on mobile
-      }
       setFeedback({
         type: "info",
         text: `Pembayaran ulang ${data.payment.orderId} siap diselesaikan.`,
         orderId: data.payment.orderId,
         gateway: data.checkout?.gateway,
       });
+      openPayment(data.checkout, handleOutcome);
       router.refresh();
     } catch (err) {
       setFeedback({
@@ -181,32 +213,47 @@ export function MembershipSection({
 
         <div className="mt-5 grid gap-4 sm:grid-cols-3">
           {plans.map((plan) => (
-            <div
-              key={plan.id}
-              className={`rounded-xl border p-4 flex flex-col justify-between ${
-                preselectedPlanId === plan.id
-                  ? "border-emerald-600 bg-emerald-50/40"
-                  : "border-slate-200 bg-slate-50/50"
-              }`}
-            >
-              <div>
-                <h3 className="font-bold text-slate-900">{plan.name}</h3>
-                <p className="mt-1 text-xl font-extrabold text-slate-900">
-                  {formatRupiah(plan.price)}
-                </p>
-                <p className="text-xs text-slate-500">{plan.durationDays} hari</p>
-                {plan.description && (
-                  <p className="mt-2 text-xs text-slate-600">{plan.description}</p>
-                )}
-              </div>
-              <Button
-                className="mt-4 w-full"
-                disabled={busyId === plan.id}
-                onClick={() => void handleCheckout(plan.id)}
+            <Fragment key={plan.id}>
+              <div
+                className={`rounded-xl border p-4 flex flex-col justify-between ${
+                  preselectedPlanId === plan.id
+                    ? "border-emerald-600 bg-emerald-50/40"
+                    : "border-slate-200 bg-slate-50/50"
+                }`}
               >
-                {busyId === plan.id ? "Memproses..." : "Bayar Paket"}
-              </Button>
-            </div>
+                <div>
+                  <h3 className="font-bold text-slate-900">{plan.name}</h3>
+                  <p className="mt-1 text-xl font-extrabold text-slate-900">
+                    {formatRupiah(plan.price)}
+                  </p>
+                  <p className="text-xs text-slate-500">{plan.durationDays} hari</p>
+                  {plan.description && (
+                    <p className="mt-2 text-xs text-slate-600">{plan.description}</p>
+                  )}
+                </div>
+                <Button
+                  className="mt-4 w-full"
+                  disabled={busyId === plan.id}
+                  aria-expanded={payingPlanId === plan.id}
+                  onClick={() => setPayingPlanId(payingPlanId === plan.id ? null : plan.id)}
+                >
+                  Bayar Paket
+                </Button>
+              </div>
+              {payingPlanId === plan.id && (
+                // Right under its plan on phones; under the whole row on wider screens.
+                <div className="sm:order-last sm:col-span-3">
+                  <PaymentMethodCard
+                    item={plan.name}
+                    detail={`${plan.durationDays} hari`}
+                    price={plan.price}
+                    busy={busyId === plan.id}
+                    onOnline={() => void handleCheckout(plan.id)}
+                    onCash={() => void requestCash(plan.id, { planId: plan.id })}
+                  />
+                </div>
+              )}
+            </Fragment>
           ))}
         </div>
       </Card>
@@ -244,9 +291,32 @@ export function MembershipSection({
                   </p>
                 </div>
 
-                {m.status === "PENDING" && (
+                {m.status === "PENDING" && m.latestPayment?.cashOpenUntil && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p className="text-sm text-amber-900">
+                      Menunggu pembayaran tunai di meja. Tunjukkan ke admin. Berlaku sampai{" "}
+                      {formatJakartaTime(m.latestPayment.cashOpenUntil)} WIB.
+                    </p>
+                    <Button
+                      variant="outline"
+                      disabled={busyId === m.id}
+                      onClick={() =>
+                        void handleCash(
+                          m.id,
+                          `/api/memberships/cash/${m.latestPayment!.id}`,
+                          { method: "DELETE" },
+                          "Permintaan tunai dibatalkan. Kamu bisa bayar online."
+                        )
+                      }
+                    >
+                      Batalkan permintaan
+                    </Button>
+                  </div>
+                )}
+                {m.status === "PENDING" && !m.latestPayment?.cashOpenUntil && (
                   <div className="flex flex-wrap gap-2">
                     {m.latestPayment?.status === "UNPAID" &&
+                      !m.latestPayment.isCash &&
                       process.env.NODE_ENV !== "production" && (
                         <Button
                           variant="secondary"
@@ -258,12 +328,22 @@ export function MembershipSection({
                           Simulasi Lunas
                         </Button>
                       )}
+                    {m.latestPayment?.status === "UNPAID" && !m.latestPayment.isCash && (
+                      <CheckPaymentButton orderId={m.latestPayment.orderId} />
+                    )}
                     <Button
                       variant="outline"
                       disabled={busyId === m.id}
                       onClick={() => void handleRetry(m.id)}
                     >
                       Bayar Ulang
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={busyId === m.id}
+                      onClick={() => void requestCash(m.id, { userMembershipId: m.id })}
+                    >
+                      Bayar tunai di tempat
                     </Button>
                   </div>
                 )}
