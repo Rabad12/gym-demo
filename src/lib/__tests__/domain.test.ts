@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   computeAvailableTrainerSlots,
+  isRefundableCancel,
   validateBookingAgainstSchedule,
 } from "../booking";
 import {
@@ -108,7 +109,7 @@ describe("Trainer slots & Asia/Jakarta schedule rules (PRD Epic 6)", () => {
     const dateStr = "2026-12-14"; // Monday (dayOfWeek = 1)
     expect(getJakartaDayOfWeek(dateStr)).toBe(1);
 
-    const now = parseJakartaDateTime(dateStr, "07:30");
+    const now = parseJakartaDateTime(dateStr, "07:00");
     const slots = computeAvailableTrainerSlots({
       dateStr,
       schedules: [{ dayOfWeek: 1, startTime: "08:00", endTime: "12:00" }],
@@ -151,7 +152,7 @@ describe("Trainer slots & Asia/Jakarta schedule rules (PRD Epic 6)", () => {
 
   it("rejects bookings outside trainer hours or overlapping time-off", () => {
     const dateStr = "2026-12-14";
-    const now = parseJakartaDateTime(dateStr, "07:00");
+    const now = parseJakartaDateTime(dateStr, "06:00");
 
     const invalidHours = validateBookingAgainstSchedule({
       sessionStart: parseJakartaDateTime(dateStr, "18:00"),
@@ -170,6 +171,41 @@ describe("Trainer slots & Asia/Jakarta schedule rules (PRD Epic 6)", () => {
       now,
     });
     expect(valid).toEqual({ ok: true, durationHours: 2 });
+  });
+
+  const everyDay = [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({ dayOfWeek, startTime: "08:00", endTime: "12:00" }));
+  const book = (dateStr: string, time: string, now: Date) => {
+    const sessionStart = parseJakartaDateTime(dateStr, time);
+    return validateBookingAgainstSchedule({
+      sessionStart,
+      sessionEnd: new Date(sessionStart.getTime() + 3_600_000),
+      schedules: everyDay,
+      timeOffs: [],
+      now,
+    }).ok;
+  };
+  const slotCount = (dateStr: string, now: Date) =>
+    computeAvailableTrainerSlots({ dateStr, schedules: everyDay, timeOffs: [], bookings: [], now }).length;
+
+  it("needs at least 3 hours before the session", () => {
+    expect(book("2026-12-14", "10:00", parseJakartaDateTime("2026-12-14", "07:00"))).toBe(true);
+    expect(book("2026-12-14", "10:00", parseJakartaDateTime("2026-12-14", "07:01"))).toBe(false);
+    expect(slotCount("2026-12-14", parseJakartaDateTime("2026-12-14", "07:00"))).toBe(2);
+    expect(slotCount("2026-12-14", parseJakartaDateTime("2026-12-14", "07:01"))).toBe(1);
+  });
+
+  it("allows the whole 14th WIB day ahead and nothing after it", () => {
+    const now = parseJakartaDateTime("2026-12-14", "00:30"); // still Dec 13 in UTC
+    expect(book("2026-12-28", "11:00", now)).toBe(true);
+    expect(book("2026-12-29", "08:00", now)).toBe(false);
+    expect(slotCount("2026-12-28", now)).toBe(4);
+    expect(slotCount("2026-12-29", now)).toBe(0);
+  });
+
+  it("refunds a member cancel up to exactly 12 hours before", () => {
+    const start = parseJakartaDateTime("2026-12-14", "20:00");
+    expect(isRefundableCancel(start, parseJakartaDateTime("2026-12-14", "08:00"))).toBe(true);
+    expect(isRefundableCancel(start, parseJakartaDateTime("2026-12-14", "08:01"))).toBe(false);
   });
 });
 

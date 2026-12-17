@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Clock, X } from "lucide-react";
 import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
+import { isRefundableCancel, lastBookableDate } from "@/lib/booking";
+import { BOOKING_MAX_DAYS, BOOKING_MIN_LEAD_HOURS, CANCEL_REFUND_HOURS } from "@/lib/env";
 import { formatJakartaDateTime, getTodayJakartaDateStr } from "@/lib/timezone";
 import { formatRupiah } from "@/lib/utils";
 
@@ -24,7 +26,17 @@ export interface BookingItem {
   holdExpiresAt: string | null;
   snapshotHourlyRate: number;
   latestOrderId: string | null;
+  hasStarted: boolean;
+  cancelReason: string | null;
+  refund: "PROCESSING" | "DONE" | null;
 }
+
+const STATUS_LABEL: Record<string, string> = {
+  PENDING_PAYMENT: "Menunggu pembayaran",
+  CONFIRMED: "Terjadwal",
+  COMPLETED: "Selesai",
+  CANCELLED: "Dibatalkan",
+};
 
 interface SlotOption {
   startIso: string;
@@ -159,7 +171,7 @@ export function TrainerBookingSection({
       if (!res.ok) throw new Error(data.error ?? "Simulasi gagal.");
       setFeedback({
         type: "info",
-        text: "Booking trainer berhasil dikonfirmasi (CONFIRMED)!",
+        text: "Booking trainer berhasil dikonfirmasi!",
       });
       router.refresh();
     } catch (err) {
@@ -172,18 +184,38 @@ export function TrainerBookingSection({
     }
   }
 
-  async function handleCancelBooking(bookingId: string) {
+  async function handleCancelBooking(booking: BookingItem) {
+    const paid = booking.status === "CONFIRMED";
+    if (
+      paid &&
+      !window.confirm(
+        isRefundableCancel(new Date(booking.sessionStart))
+          ? `Batalkan sesi dengan ${booking.trainerName}? Uang kamu dikembalikan penuh.`
+          : `Batalkan sesi dengan ${booking.trainerName}? Sesi mulai kurang dari ${CANCEL_REFUND_HOURS} jam lagi, jadi uang TIDAK dikembalikan.`
+      )
+    ) {
+      return;
+    }
     setSubmitting(true);
+    setFeedback(null);
     try {
-      const res = await fetch(`/api/bookings/${bookingId}`, {
+      const res = await fetch(`/api/bookings/${booking.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: "CANCELLED" }),
       });
+      const data = await res.json();
       if (!res.ok) {
-        const data = await res.json();
         throw new Error(data.error ?? "Gagal membatalkan booking.");
       }
+      setFeedback({
+        type: "info",
+        text: data.refund
+          ? "Sesi dibatalkan. Refund sedang diproses admin."
+          : paid
+            ? "Sesi dibatalkan tanpa refund."
+            : "Booking dibatalkan.",
+      });
       router.refresh();
     } catch (err) {
       setFeedback({
@@ -284,7 +316,7 @@ export function TrainerBookingSection({
                 Booking {activeTrainer?.fullName ?? "Personal Trainer"}
               </h3>
               <p className="mt-1 text-sm text-slate-600">
-                Pilih tanggal dan slot jam (WIB).
+                Booking paling lambat {BOOKING_MIN_LEAD_HOURS} jam sebelum sesi dan paling jauh {BOOKING_MAX_DAYS} hari ke depan (WIB).
               </p>
             </div>
             <Button
@@ -326,6 +358,7 @@ export function TrainerBookingSection({
                 id="booking-date"
                 type="date"
                 min={getTodayJakartaDateStr()}
+                max={lastBookableDate()}
                 value={dateStr}
                 onChange={(e) => {
                   setDateStr(e.target.value);
@@ -382,6 +415,16 @@ export function TrainerBookingSection({
             />
           </div>
 
+          {selectedSlot && !isRefundableCancel(new Date(selectedSlot.startIso)) ? (
+            <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              Sesi ini mulai kurang dari {CANCEL_REFUND_HOURS} jam lagi. Kalau kamu membatalkan setelah bayar, uang tidak kembali.
+            </p>
+          ) : (
+            <p className="text-sm text-slate-600">
+              Batal paling lambat {CANCEL_REFUND_HOURS} jam sebelum sesi: uang kembali penuh. Lewat dari itu uang tidak kembali. Kalau trainer yang batal, uang selalu kembali penuh.
+            </p>
+          )}
+
           <Button
             type="submit"
             disabled={!selectedSlot || submitting}
@@ -409,7 +452,7 @@ export function TrainerBookingSection({
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"
               >
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Calendar className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                     <span className="font-bold text-slate-900">{b.trainerName}</span>
                     <Badge
@@ -423,13 +466,21 @@ export function TrainerBookingSection({
                               : "slate"
                       }
                     >
-                      {b.status}
+                      {STATUS_LABEL[b.status] ?? b.status}
                     </Badge>
+                    {b.refund && (
+                      <Badge tone={b.refund === "DONE" ? "emerald" : "amber"}>
+                        {b.refund === "DONE" ? "Sudah direfund" : "Refund diproses"}
+                      </Badge>
+                    )}
                   </div>
                   <p className="mt-1 text-xs text-slate-600">
                     {formatJakartaDateTime(b.sessionStart)} —{" "}
                     {formatJakartaDateTime(b.sessionEnd)}
                   </p>
+                  {b.cancelReason && (
+                    <p className="mt-1 text-xs text-slate-600">Dibatalkan pihak gym: {b.cancelReason}</p>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap gap-2">
@@ -444,12 +495,11 @@ export function TrainerBookingSection({
                         Simulasi Lunas
                       </Button>
                     )}
-                  {/* Paid (CONFIRMED) sessions are cancelled by trainer/admin, who handle the refund. */}
-                  {b.status === "PENDING_PAYMENT" && (
+                  {(b.status === "PENDING_PAYMENT" || (b.status === "CONFIRMED" && !b.hasStarted)) && (
                     <Button
                       variant="outline"
                       disabled={submitting}
-                      onClick={() => void handleCancelBooking(b.id)}
+                      onClick={() => void handleCancelBooking(b)}
                     >
                       Batalkan
                     </Button>

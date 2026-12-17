@@ -73,6 +73,20 @@ describe("processPaymentWebhook (PRD Epic 4)", () => {
     );
   });
 
+  it("refunds instead of reviving a booking the trainer cancelled", async () => {
+    const payment = bookingPayment("CANCELLED");
+    tx.payment.findUnique.mockResolvedValue({
+      ...payment,
+      trainerBooking: { ...payment.trainerBooking, cancelReason: "Sakit" },
+    });
+    tx.trainerBooking.findFirst.mockResolvedValue(null);
+
+    await processPaymentWebhook(paidEvent);
+
+    expect(tx.trainerBooking.update).not.toHaveBeenCalled();
+    expect(tx.payment.update).toHaveBeenCalledWith({ where: { id: "pay-1" }, data: { status: "REFUND_NEEDED" } });
+  });
+
   it("does not reset dates when a second payment arrives for an active membership", async () => {
     tx.payment.findUnique.mockResolvedValue({
       id: "pay-2",
@@ -112,8 +126,8 @@ describe("processPaymentWebhook (PRD Epic 4)", () => {
     expect(tx.payment.update).toHaveBeenCalledWith({ where: { id: "pay-1" }, data: { status: "REFUND_NEEDED" } });
   });
 
-  it("ignores a repeated notification for an already paid payment", async () => {
-    tx.payment.findUnique.mockResolvedValue({ ...bookingPayment("CONFIRMED"), status: "PAID" });
+  it.each(["PAID", "REFUNDED"])("ignores a repeated notification for a %s payment", async (status) => {
+    tx.payment.findUnique.mockResolvedValue({ ...bookingPayment("CONFIRMED"), status });
 
     const result = await processPaymentWebhook(paidEvent);
 

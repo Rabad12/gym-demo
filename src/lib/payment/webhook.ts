@@ -10,7 +10,7 @@ export interface WebhookProcessResult {
   status: string;
 }
 
-const DONE_STATUSES = ["PAID", "REFUND_NEEDED"] as const;
+const DONE_STATUSES = ["PAID", "REFUND_NEEDED", "REFUNDED"] as const;
 
 /**
  * Idempotent atomic payment processor (PRD Epic 4 FR-4.4).
@@ -118,8 +118,9 @@ export async function processPaymentWebhook(
         let canConfirm = booking.status === "PENDING_PAYMENT";
 
         // Paid after the booking was cancelled (hold ran out, member cancelled, older payment expired):
-        // revive it if the slot is still free and in the future.
-        if (booking.status === "CANCELLED" && booking.sessionStart > now) {
+        // revive it if the slot is still free and in the future. A cancelReason means the trainer
+        // or an admin called it off, so that session must not come back.
+        if (booking.status === "CANCELLED" && !booking.cancelReason && booking.sessionStart > now) {
           // Expired holds still count in the DB overlap constraint, so release them first.
           await tx.trainerBooking.updateMany({
             where: {

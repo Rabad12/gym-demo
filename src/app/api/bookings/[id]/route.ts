@@ -3,10 +3,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
+import { isRefundableCancel } from "@/lib/booking";
+import { ClientError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 
 const updateBookingSchema = z.object({
   status: z.enum(["COMPLETED", "CANCELLED"]),
+  reason: z.string().trim().max(300).optional(),
 });
 
 export async function PATCH(
@@ -16,7 +19,7 @@ export async function PATCH(
   try {
     const actor = await requireUser();
     const { id } = await context.params;
-    const { status } = updateBookingSchema.parse(await req.json());
+    const { status, reason } = updateBookingSchema.parse(await req.json());
 
     const booking = await prisma.trainerBooking.findUnique({
       where: { id },
@@ -60,35 +63,57 @@ export async function PATCH(
       );
     }
 
-    // A paid session needs a refund decision, so only the trainer or an admin may cancel it.
-    if (
-      status === "CANCELLED" &&
-      booking.status === "CONFIRMED" &&
-      !isAdmin &&
-      !isTrainerOwner
-    ) {
+    if (status === "CANCELLED" && !["PENDING_PAYMENT", "CONFIRMED"].includes(booking.status)) {
       return NextResponse.json(
-        {
-          error:
-            "Sesi ini sudah dibayar. Hubungi admin untuk pembatalan dan pengembalian dana.",
-        },
-        { status: 403 }
-      );
-    }
-
-    if (status === "CANCELLED" && booking.status === "COMPLETED") {
-      return NextResponse.json(
-        { error: "Sesi yang sudah selesai tidak dapat dibatalkan." },
+        { error: "Sesi yang sudah selesai atau dibatalkan tidak dapat dibatalkan lagi." },
         { status: 400 }
       );
     }
 
-    const updated = await prisma.trainerBooking.update({
-      where: { id },
-      data: { status },
+    const isPaid = booking.status === "CONFIRMED";
+
+    // After the start only an admin can still call a session off (e.g. the trainer never came).
+    if (
+      status === "CANCELLED" &&
+      isPaid &&
+      booking.sessionStart <= new Date() &&
+      (isMemberOwner || !isAdmin)
+    ) {
+      return NextResponse.json(
+        { error: "Sesi sudah dimulai, jadi tidak bisa dibatalkan. Hubungi admin." },
+        { status: 400 }
+      );
+    }
+
+    // Whoever booked the session follows the member rules, also when that account is an admin.
+    const byStaff = status === "CANCELLED" && !isMemberOwner;
+    if (byStaff && (reason?.length ?? 0) < 3) {
+      return NextResponse.json(
+        { error: "Isi alasan pembatalan (minimal 3 huruf). Member akan melihatnya." },
+        { status: 400 }
+      );
+    }
+    const refundDue =
+      status === "CANCELLED" && isPaid && (byStaff || isRefundableCancel(booking.sessionStart));
+
+    const refund = await prisma.$transaction(async (tx) => {
+      // Conditional on the status we checked, so a payment or second click in between cannot be overwritten.
+      const { count } = await tx.trainerBooking.updateMany({
+        where: { id, status: booking.status },
+        data: { status, ...(byStaff ? { cancelReason: reason } : {}) },
+      });
+      if (count === 0) {
+        throw new ClientError("Status sesi baru saja berubah. Muat ulang halaman.", 409);
+      }
+      if (!refundDue) return false;
+      const flagged = await tx.payment.updateMany({
+        where: { trainerBookingId: id, status: "PAID" },
+        data: { status: "REFUND_NEEDED" },
+      });
+      return flagged.count > 0;
     });
 
-    return NextResponse.json({ booking: updated });
+    return NextResponse.json({ ok: true, refund });
   } catch (err) {
     return handleApiError(err);
   }

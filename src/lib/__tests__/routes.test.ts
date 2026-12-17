@@ -5,11 +5,11 @@ const db = {
   user: { findUnique: vi.fn() },
   userMembership: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
   attendance: { create: vi.fn() },
-  trainerBooking: { findUnique: vi.fn(), update: vi.fn(), findMany: vi.fn() },
+  trainerBooking: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() },
   trainerProfile: { findUnique: vi.fn() },
   trainerSchedule: { deleteMany: vi.fn(), createMany: vi.fn() },
   trainerTimeOff: { create: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
-  payment: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+  payment: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(db)),
 };
 const actor = { id: "actor-1", role: "MEMBER", fullName: "Sukiman", email: "s@x.id", phoneNumber: null };
@@ -52,6 +52,7 @@ const DAY = 86_400_000;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  actor.id = "actor-1";
   actor.role = "MEMBER";
   db.user.findUnique.mockResolvedValue({ id: "member-1", fullName: "Fauzan", deletedAt: null });
   todayCheckIn.mockResolvedValue(null);
@@ -94,18 +95,85 @@ describe("check-in rules", () => {
   });
 });
 
-describe("booking cancel permissions", () => {
-  it("does not let a member cancel a paid booking", async () => {
+describe("booking cancel rules", () => {
+  const HOUR = 3_600_000;
+  const cancel = (body: object = {}) =>
+    patchBooking(json({ status: "CANCELLED", ...body }), { params: Promise.resolve({ id: "booking-1" }) });
+  const booking = (hoursAhead: number, over: object = {}) =>
     db.trainerBooking.findUnique.mockResolvedValue({
-      memberId: actor.id,
+      id: "booking-1",
+      memberId: "member-1",
       status: "CONFIRMED",
+      sessionStart: new Date(Date.now() + hoursAhead * HOUR),
       trainer: { userId: "trainer-user" },
+      ...over,
     });
-    const res = await patchBooking(json({ status: "CANCELLED" }), {
-      params: Promise.resolve({ id: "booking-1" }),
+  const refunded = () => db.payment.updateMany.mock.calls.length > 0;
+
+  beforeEach(() => {
+    actor.id = "member-1";
+    db.trainerBooking.updateMany.mockResolvedValue({ count: 1 });
+    db.payment.updateMany.mockResolvedValue({ count: 1 });
+  });
+
+  it("refunds a member who cancels 12 hours or more before", async () => {
+    booking(13);
+    const res = await cancel();
+    expect(res.status).toBe(200);
+    expect((await res.json()).refund).toBe(true);
+    expect(db.payment.updateMany).toHaveBeenCalledWith({
+      where: { trainerBookingId: "booking-1", status: "PAID" },
+      data: { status: "REFUND_NEEDED" },
     });
-    expect(res.status).toBe(403);
-    expect(db.trainerBooking.update).not.toHaveBeenCalled();
+  });
+
+  it("cancels without refund when the member is late, also for an admin's own booking", async () => {
+    for (const role of ["MEMBER", "ADMIN"]) {
+      actor.role = role;
+      booking(11);
+      const res = await cancel({ reason: "sakit" });
+      expect(res.status).toBe(200);
+      expect((await res.json()).refund).toBe(false);
+      expect(refunded()).toBe(false);
+      expect(db.trainerBooking.updateMany.mock.calls.at(-1)![0].data).toEqual({ status: "CANCELLED" });
+    }
+  });
+
+  it("refuses a member or trainer cancelling after the session started", async () => {
+    booking(-0.5);
+    expect((await cancel()).status).toBe(400);
+    actor.id = "trainer-user";
+    expect((await cancel({ reason: "sakit" })).status).toBe(400);
+    expect(db.trainerBooking.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("makes a trainer give a reason, then always refunds", async () => {
+    actor.id = "trainer-user";
+    booking(1);
+    expect((await cancel()).status).toBe(400);
+    expect((await cancel({ reason: "   " })).status).toBe(400);
+    const res = await cancel({ reason: " Sakit " });
+    expect((await res.json()).refund).toBe(true);
+    expect(refunded()).toBe(true);
+    expect(db.trainerBooking.updateMany).toHaveBeenCalledWith({
+      where: { id: "booking-1", status: "CONFIRMED" },
+      data: { status: "CANCELLED", cancelReason: "Sakit" },
+    });
+  });
+
+  it("stops without refund when the booking changed in between or was already cancelled", async () => {
+    booking(13);
+    db.trainerBooking.updateMany.mockResolvedValue({ count: 0 });
+    expect((await cancel()).status).toBe(409);
+    booking(13, { status: "CANCELLED" });
+    expect((await cancel()).status).toBe(400);
+    expect(refunded()).toBe(false);
+  });
+
+  it("refuses someone who is neither member, trainer nor admin", async () => {
+    actor.id = "stranger";
+    booking(13);
+    expect((await cancel()).status).toBe(403);
   });
 });
 

@@ -1,3 +1,4 @@
+import { lastBookableDate } from "./booking";
 import { getTodayJakartaDateStr } from "./timezone";
 
 export const DAY_NAMES = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"] as const;
@@ -23,12 +24,9 @@ export interface GroupedSessions {
   highlightId: string | null;
 }
 
-const UPCOMING_DAYS = 7;
-
 export function groupTrainerSessions(sessions: TrainerSession[], now: Date): GroupedSessions {
   const todayStr = getTodayJakartaDateStr(now);
-  // WIB has no DST, so whole days can be added in milliseconds.
-  const lastUpcoming = getTodayJakartaDateStr(new Date(now.getTime() + UPCOMING_DAYS * 86_400_000));
+  const lastUpcoming = lastBookableDate(now); // everything members can book is visible to the trainer
   const sorted = [...sessions].sort((a, b) => a.sessionStart.localeCompare(b.sessionStart));
 
   const today: TrainerSession[] = [];

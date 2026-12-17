@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Button, Card } from "@/components/ui/primitives";
+import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
 import type { ScheduleWindow } from "@/lib/booking";
-import { GYM_TIMEZONE } from "@/lib/env";
+import { BOOKING_MAX_DAYS, GYM_TIMEZONE } from "@/lib/env";
 import { formatJakartaDateTime, formatJakartaTime, parseJakartaDateTime } from "@/lib/timezone";
 import {
   DAY_NAMES,
@@ -46,15 +46,13 @@ export function TrainerWorkspace({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  async function updateSession(session: TrainerSession, status: "COMPLETED" | "CANCELLED") {
-    if (
-      status === "CANCELLED" &&
-      !window.confirm(
-        `Batalkan sesi ${session.memberName} ${formatJakartaDateTime(session.sessionStart)}? Member sudah membayar, admin akan diberi tahu untuk refund.`
-      )
-    ) {
-      return;
-    }
+  const [cancelId, setCancelId] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+
+  async function updateSession(
+    session: TrainerSession,
+    update: { status: "COMPLETED" } | { status: "CANCELLED"; reason: string }
+  ) {
     setBusyId(session.id);
     setErrors((prev) => {
       const next = { ...prev };
@@ -65,12 +63,13 @@ export function TrainerWorkspace({
       const res = await fetch(`/api/bookings/${session.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify(update),
       });
       if (!res.ok) {
         const data = (await res.json()) as { error?: string };
         throw new Error(data.error ?? "Gagal memperbarui sesi.");
       }
+      setCancelId(null);
       router.refresh();
     } catch (err) {
       setErrors((prev) => ({
@@ -112,21 +111,59 @@ export function TrainerWorkspace({
           ) : (
             <div className="flex items-center gap-1">
               {canComplete && (
-                <Button disabled={busy} onClick={() => void updateSession(session, "COMPLETED")}>
+                <Button disabled={busy} onClick={() => void updateSession(session, { status: "COMPLETED" })}>
                   Selesai
                 </Button>
               )}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void updateSession(session, "CANCELLED")}
-                className="min-h-[44px] rounded-lg px-3 text-xs font-medium text-slate-500 underline-offset-2 hover:text-rose-700 hover:underline disabled:opacity-50"
-              >
-                Batalkan
-              </button>
+              {session.sessionStart > nowIso && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-expanded={cancelId === session.id}
+                  onClick={() => {
+                    setReason("");
+                    setCancelId(cancelId === session.id ? null : session.id);
+                  }}
+                  className="min-h-[44px] rounded-lg px-3 text-xs font-medium text-slate-500 underline-offset-2 hover:text-rose-700 hover:underline disabled:opacity-50"
+                >
+                  Batalkan
+                </button>
+              )}
             </div>
           )}
         </div>
+        {cancelId === session.id && (
+          <form
+            className="mt-3 space-y-2 border-t border-slate-200 pt-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void updateSession(session, { status: "CANCELLED", reason });
+            }}
+          >
+            <Label htmlFor={`cancel-reason-${session.id}`}>Alasan batal (dilihat member)</Label>
+            <Input
+              id={`cancel-reason-${session.id}`}
+              type="text"
+              required
+              minLength={3}
+              maxLength={300}
+              placeholder="Contoh: Sakit"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+            <p className="text-xs text-slate-500">
+              Uang {session.memberName} dikembalikan penuh. Admin diberi tahu untuk refund.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" variant="danger" disabled={busy}>
+                Batalkan sesi
+              </Button>
+              <Button variant="outline" disabled={busy} onClick={() => setCancelId(null)}>
+                Tidak jadi
+              </Button>
+            </div>
+          </form>
+        )}
         {errors[session.id] && (
           <p role="alert" className="mt-2 text-sm text-rose-700">
             {errors[session.id]}
@@ -162,7 +199,7 @@ export function TrainerWorkspace({
       )}
 
       <Card>
-        <h2 className="text-lg font-bold text-slate-900">Mendatang (7 hari)</h2>
+        <h2 className="text-lg font-bold text-slate-900">Mendatang ({BOOKING_MAX_DAYS} hari)</h2>
         {grouped.upcoming.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">Belum ada sesi terjadwal.</p>
         ) : (

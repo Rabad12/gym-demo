@@ -2,20 +2,14 @@ import { Role } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
-import { ClientError } from "@/lib/errors";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatJakartaDateTime } from "@/lib/timezone";
+import { assertValidSchedules, schedulesSchema } from "@/lib/trainer-schedule";
 
 const scheduleSchema = z.object({
   trainerId: z.string().uuid(),
-  schedules: z.array(
-    z.object({
-      dayOfWeek: z.number().int().min(0).max(6),
-      startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-      endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-    })
-  ),
+  schedules: schedulesSchema,
 });
 
 const timeOffSchema = z.object({
@@ -42,31 +36,7 @@ export async function PUT(req: Request) {
     const body = scheduleSchema.parse(await req.json());
     const trainerId = await requireTrainerProfile(body.trainerId);
 
-    for (const s of body.schedules) {
-      if (s.startTime >= s.endTime) {
-        return NextResponse.json(
-          { error: "startTime harus lebih awal dari endTime." },
-          { status: 400 }
-        );
-      }
-    }
-
-    // "HH:mm" strings compare correctly as text.
-    const overlaps = body.schedules.some((a, i) =>
-      body.schedules.some(
-        (b, j) =>
-          i < j &&
-          a.dayOfWeek === b.dayOfWeek &&
-          a.startTime < b.endTime &&
-          b.startTime < a.endTime
-      )
-    );
-    if (overlaps) {
-      return NextResponse.json(
-        { error: "Ada jam kerja yang tumpang tindih di hari yang sama." },
-        { status: 400 }
-      );
-    }
+    assertValidSchedules(body.schedules);
 
     await prisma.$transaction(async (tx) => {
       await tx.trainerSchedule.deleteMany({ where: { trainerId } });

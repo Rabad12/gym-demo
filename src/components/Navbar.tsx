@@ -143,7 +143,7 @@ export function Navbar({
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#C8F904] px-3.5 py-2 text-sm font-semibold text-[#111312] hover:bg-[#C8F904]/90 transition-colors"
                 >
                   <CalendarCheck className="h-4 w-4" aria-hidden="true" />
-                  <span>Workspace Trainer</span>
+                  <span>Booking Trainer</span>
                 </Link>
               )}
               {user.role === "MEMBER" && (

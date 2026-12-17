@@ -30,7 +30,7 @@ export default async function DashboardPage({
   if (!user) {
     redirect("/auth/signout");
   }
-  // Trainers are staff: their home is the trainer workspace, not the member area.
+  // Trainers are staff: their home is the Booking Trainer page, not the member area.
   if (user.role === "TRAINER") {
     redirect("/trainer");
   }
@@ -65,7 +65,7 @@ export default async function DashboardPage({
         where: { memberId: user.id },
         include: {
           trainer: { include: { user: { select: { fullName: true } } } },
-          payments: { orderBy: { createdAt: "desc" }, take: 1 },
+          payments: { orderBy: { createdAt: "desc" } },
         },
         orderBy: { sessionStart: "desc" },
         take: 20,
@@ -220,6 +220,13 @@ export default async function DashboardPage({
             holdExpiresAt: b.holdExpiresAt?.toISOString() ?? null,
             snapshotHourlyRate: Number(b.snapshotHourlyRate),
             latestOrderId: b.payments[0]?.orderId ?? null,
+            hasStarted: b.sessionStart <= now,
+            cancelReason: b.cancelReason,
+            refund: b.payments.some((p) => p.status === "REFUND_NEEDED")
+              ? "PROCESSING"
+              : b.payments.some((p) => p.status === "REFUNDED")
+                ? "DONE"
+                : null,
           }))}
           preselectedTrainerId={resolvedSearch.trainer}
         />

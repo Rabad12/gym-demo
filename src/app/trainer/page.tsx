@@ -4,6 +4,7 @@ import { Navbar } from "@/components/Navbar";
 import { TrainerWorkspace } from "@/components/dashboard/TrainerWorkspace";
 import { Card } from "@/components/ui/primitives";
 import { getCurrentUser } from "@/lib/auth";
+import { BOOKING_MAX_DAYS } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { startOfJakartaDay } from "@/lib/timezone";
 import { groupTrainerSessions } from "@/lib/trainer-sessions";
@@ -30,7 +31,7 @@ export default async function TrainerPage() {
         where: {
           OR: [
             // CONFIRMED from any past day stays visible until marked done.
-            { status: "CONFIRMED", sessionStart: { lt: new Date(dayStart.getTime() + 8 * DAY_MS) } },
+            { status: "CONFIRMED", sessionStart: { lt: new Date(dayStart.getTime() + (BOOKING_MAX_DAYS + 1) * DAY_MS) } },
             {
               status: "COMPLETED",
               sessionStart: { gte: dayStart, lt: new Date(dayStart.getTime() + DAY_MS) },
@@ -47,7 +48,7 @@ export default async function TrainerPage() {
     <div className="min-h-screen flex flex-col">
       <Navbar user={{ id: user.id, fullName: user.fullName, role: user.role }} />
       <main id="main-content" className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 space-y-6">
-        <h1 className="sr-only">Workspace Trainer</h1>
+        <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">Booking Trainer</h1>
         {!profile ? (
           <Card>
             <p className="text-sm text-slate-600">

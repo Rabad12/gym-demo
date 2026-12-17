@@ -1,6 +1,9 @@
 export const GYM_TIMEZONE = "Asia/Jakarta";
 export const QR_TOKEN_TTL_SECONDS = 60;
 export const BOOKING_HOLD_MINUTES = 15;
+export const BOOKING_MIN_LEAD_HOURS = 3;
+export const BOOKING_MAX_DAYS = 14;
+export const CANCEL_REFUND_HOURS = 12;
 
 export function getRequiredEnv(name: string): string {
   const value = process.env[name];

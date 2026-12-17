@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { ScheduleRows } from "@/components/admin/ScheduleRows";
 import { Button, Card, Input, Label } from "@/components/ui/primitives";
 import type { ScheduleWindow } from "@/lib/booking";
 import { formatJakartaDateTime } from "@/lib/timezone";
-import { DAY_NAMES } from "@/lib/trainer-sessions";
 
 interface AdminTrainer {
   id: string;
@@ -34,7 +34,7 @@ export function AdminTrainerSchedule({ trainers }: { trainers: AdminTrainer[] })
     <Card>
       <h2 className="text-lg font-bold text-slate-900">Jadwal &amp; Cuti Trainer</h2>
       {trainers.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-500">Belum ada trainer. Jadikan user trainer di bagian Pengguna.</p>
+        <p className="mt-2 text-sm text-slate-500">Belum ada trainer. Tambahkan lewat tombol tambah trainer di atas.</p>
       ) : (
         <>
           <div className="mt-4 max-w-xs">
@@ -70,10 +70,6 @@ function TrainerScheduleEditor({ trainer }: { trainer: AdminTrainer }) {
   const [offEnd, setOffEnd] = useState("");
   const [offReason, setOffReason] = useState("");
 
-  function updateRow(idx: number, patch: Partial<ScheduleWindow>) {
-    setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
-  }
-
   async function run(action: () => Promise<void>, setMsg: typeof setScheduleMsg, okText: string) {
     setBusy(true);
     setMsg(null);
@@ -101,57 +97,12 @@ function TrainerScheduleEditor({ trainer }: { trainer: AdminTrainer }) {
         }}
       >
         <h3 className="font-bold text-slate-900">Jam kerja mingguan (WIB)</h3>
-        <div className="mt-3 space-y-2">
-          {rows.length === 0 && <p className="text-sm text-slate-500">Belum ada jam kerja.</p>}
-          {rows.map((row, idx) => (
-            <div key={idx} className="grid grid-cols-[1fr_1fr_1fr_auto] items-center gap-2">
-              <select
-                aria-label={`Hari baris ${idx + 1}`}
-                value={row.dayOfWeek}
-                onChange={(e) => updateRow(idx, { dayOfWeek: Number(e.target.value) })}
-                className="min-h-[44px] rounded-lg border border-slate-300 px-2 text-sm"
-              >
-                {DAY_NAMES.map((name, day) => (
-                  <option key={day} value={day}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <Input
-                type="time"
-                aria-label={`Jam mulai baris ${idx + 1}`}
-                value={row.startTime}
-                onChange={(e) => updateRow(idx, { startTime: e.target.value })}
-              />
-              <Input
-                type="time"
-                aria-label={`Jam selesai baris ${idx + 1}`}
-                value={row.endTime}
-                onChange={(e) => updateRow(idx, { endTime: e.target.value })}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                aria-label={`Hapus baris ${idx + 1}`}
-                onClick={() => setRows((prev) => prev.filter((_, i) => i !== idx))}
-              >
-                Hapus
-              </Button>
-            </div>
-          ))}
+        <div className="mt-3">
+          <ScheduleRows rows={rows} onChange={setRows} />
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setRows((prev) => [...prev, { dayOfWeek: 1, startTime: "08:00", endTime: "17:00" }])}
-          >
-            + Tambah hari
-          </Button>
-          <Button type="submit" disabled={busy}>
-            Simpan jam kerja
-          </Button>
-        </div>
+        <Button type="submit" disabled={busy} className="mt-3">
+          Simpan jam kerja
+        </Button>
         {scheduleMsg && (
           <p role={scheduleMsg.ok ? "status" : "alert"} className={`mt-2 text-sm ${scheduleMsg.ok ? "text-emerald-700" : "text-rose-700"}`}>
             {scheduleMsg.text}

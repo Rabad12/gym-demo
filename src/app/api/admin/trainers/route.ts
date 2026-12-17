@@ -5,6 +5,7 @@ import { handleApiError } from "@/lib/api-response";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { parseSchedulesField } from "@/lib/trainer-schedule";
 
 const PHOTO_BUCKET = "trainer-photos";
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
@@ -38,6 +39,7 @@ export async function POST(req: Request) {
       bio: form.get("bio") || undefined,
       hourlyRate: form.get("hourlyRate"),
     });
+    const schedules = parseSchedulesField(form.get("schedules"));
 
     const photo = form.get("photo");
     if (!(photo instanceof File) || photo.size === 0) {
@@ -114,6 +116,7 @@ export async function POST(req: Request) {
             hourlyRate: body.hourlyRate,
             photoUrl: publicUrl.publicUrl,
             isAvailable: true,
+            schedules: { create: schedules },
           },
         });
       });

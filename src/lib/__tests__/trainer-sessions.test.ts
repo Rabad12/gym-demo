@@ -36,12 +36,12 @@ describe("groupTrainerSessions (WIB)", () => {
     expect(g.today.map((x) => x.id)).toEqual(["today-2330"]);
   });
 
-  it("groups the next 7 days by WIB date and drops anything later", () => {
+  it("groups the next 14 days by WIB date and drops anything later", () => {
     const g = groupTrainerSessions(
-      [s("d22", "2026-12-22T02:00:00Z"), s("d23", "2026-12-23T02:00:00Z")],
+      [s("d29", "2026-12-29T02:00:00Z"), s("d30", "2026-12-30T02:00:00Z")],
       now
     );
-    expect(g.upcoming).toEqual([{ date: "2026-12-22", sessions: [expect.objectContaining({ id: "d22" })] }]);
+    expect(g.upcoming).toEqual([{ date: "2026-12-29", sessions: [expect.objectContaining({ id: "d29" })] }]);
   });
 
   it("hides sessions completed on earlier days", () => {
