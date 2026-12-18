@@ -5,6 +5,7 @@ import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
 import { isRefundableCancel } from "@/lib/booking";
 import { ClientError } from "@/lib/errors";
+import { voidBookingOrders } from "@/lib/payment/cancel-online";
 import { prisma } from "@/lib/prisma";
 
 const updateBookingSchema = z.object({
@@ -96,14 +97,28 @@ export async function PATCH(
     const refundDue =
       status === "CANCELLED" && isPaid && (byStaff || isRefundableCancel(booking.sessionStart));
 
+    const unpaidCancel = status === "CANCELLED" && booking.status === "PENDING_PAYMENT";
+    if (unpaidCancel) await voidBookingOrders(id);
+
     const refund = await prisma.$transaction(async (tx) => {
       // Conditional on the status we checked, so a payment or second click in between cannot be overwritten.
       const { count } = await tx.trainerBooking.updateMany({
         where: { id, status: booking.status },
-        data: { status, ...(byStaff ? { cancelReason: reason } : {}) },
+        data: {
+          status,
+          ...(byStaff ? { cancelReason: reason } : {}),
+          // No hold left marks a cancel by a person, so a late payment is refunded, not revived.
+          ...(unpaidCancel ? { holdExpiresAt: null } : {}),
+        },
       });
       if (count === 0) {
         throw new ClientError("Status sesi baru saja berubah. Muat ulang halaman.", 409);
+      }
+      if (unpaidCancel) {
+        await tx.payment.updateMany({
+          where: { trainerBookingId: id, status: "UNPAID" },
+          data: { status: "EXPIRED" },
+        });
       }
       if (!refundDue) return false;
       const flagged = await tx.payment.updateMany({

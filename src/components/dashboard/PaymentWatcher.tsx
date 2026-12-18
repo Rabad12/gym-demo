@@ -6,7 +6,8 @@ import { PaySuccessDialog } from "@/components/ui/PaySuccessDialog";
 import { checkOpenOrders } from "@/lib/payment-watch";
 
 const CHECK_EVERY_MS = 10_000;
-const WATCH_FOR_MS = 5 * 60_000;
+// As long as a payment page stays open (PAYMENT_WINDOW_MINUTES); the webhook covers anything later.
+const WATCH_FOR_MS = 15 * 60_000;
 const SHOW_FOR_MS = 6_000;
 
 // Asks the server for one order's status. The server asks Midtrans, so this does not

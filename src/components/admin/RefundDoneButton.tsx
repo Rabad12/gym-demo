@@ -10,14 +10,21 @@ export function RefundDoneButton({ paymentId, label }: { paymentId: string; labe
   const [error, setError] = useState<string | null>(null);
 
   async function markDone() {
-    if (!window.confirm(`Uang ${label} sudah dikembalikan? Member akan melihat status "Sudah direfund".`)) return;
+    const note = window.prompt(
+      `Uang ${label} sudah dikembalikan? Tulis catatan refund (misalnya nomor referensi transfer atau ID refund Midtrans). Member akan melihat status "Sudah direfund".`
+    );
+    if (note === null) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/admin/refunds/${paymentId}`, { method: "POST" });
+      const res = await fetch(`/api/admin/refunds/${paymentId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note }),
+      });
       if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error ?? "Gagal menyimpan.");
+        const data = (await res.json().catch(() => ({}))) as { error?: string; issues?: { message: string }[] };
+        throw new Error(data.issues?.[0]?.message ?? data.error ?? "Gagal menyimpan.");
       }
       router.refresh();
     } catch (err) {

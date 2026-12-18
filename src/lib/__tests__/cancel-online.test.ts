@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = {
-  payment: { findFirst: vi.fn(), updateMany: vi.fn() },
+  payment: { findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
 };
 const syncPaymentFromGateway = vi.fn();
 const cancelMidtransOrder = vi.fn();
@@ -11,7 +11,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/lib/payment/sync", () => ({ syncPaymentFromGateway }));
 vi.mock("@/lib/payment/midtrans", () => ({ cancelMidtransOrder, getMidtransConfig }));
 
-const { cancelOnlinePayment } = await import("../payment/cancel-online");
+const { cancelOnlinePayment, voidBookingOrders } = await import("../payment/cancel-online");
 
 const NOW = new Date("2026-12-17T07:40:00Z");
 const PAYMENT_ID = "9c7d1e2f-2222-4333-8444-555566667777";
@@ -78,5 +78,33 @@ describe("cancelOnlinePayment", () => {
     db.payment.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(cancelOnlinePayment("user-1", PAYMENT_ID, NOW)).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe("voidBookingOrders", () => {
+  it("checks then voids every unpaid order of the booking", async () => {
+    db.payment.findMany.mockResolvedValue([{ orderId: "TRB-1" }, { orderId: "TRB-2" }]);
+
+    await voidBookingOrders("booking-1");
+
+    expect(db.payment.findMany.mock.calls[0][0].where).toEqual({ trainerBookingId: "booking-1", status: "UNPAID" });
+    expect(syncPaymentFromGateway.mock.calls).toEqual([["TRB-1"], ["TRB-2"]]);
+    expect(cancelMidtransOrder.mock.calls).toEqual([["TRB-1"], ["TRB-2"]]);
+  });
+
+  it("does not block the cancel when Midtrans fails or never saw the order", async () => {
+    db.payment.findMany.mockResolvedValue([{ orderId: "TRB-1" }]);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    syncPaymentFromGateway.mockRejectedValue(new Error("timeout"));
+
+    await expect(voidBookingOrders("booking-1")).resolves.toBeUndefined();
+  });
+
+  it("skips the gateway in mock mode", async () => {
+    getMidtransConfig.mockReturnValue({ serverKey: "" });
+
+    await voidBookingOrders("booking-1");
+
+    expect(db.payment.findMany).not.toHaveBeenCalled();
   });
 });

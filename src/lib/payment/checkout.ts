@@ -65,7 +65,8 @@ export async function openPaymentFor(
       userId: opts.userId,
       referenceType: reference.referenceType,
       ...link,
-      amount: opts.amount,
+      // Midtrans only takes whole rupiah; storing the same number keeps the webhook amount check honest.
+      amount: Math.round(opts.amount),
       orderId: newOrderId(reference.referenceType === "MEMBERSHIP" ? "MEM" : "TRB"),
       idempotencyKey: crypto.randomUUID(),
       status: "UNPAID",

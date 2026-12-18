@@ -12,6 +12,7 @@ import { Badge, Card } from "@/components/ui/primitives";
 import { ResponsiveTable } from "@/components/ui/responsive-table";
 import { getCurrentUser } from "@/lib/auth";
 import { isMembershipCurrentlyActive } from "@/lib/membership";
+import { NOTICE_DAYS, memberNotices } from "@/lib/member-notices";
 import { BOOKING_PAGE_SIZE, clampPage, pageCountFor } from "@/lib/pagination";
 import { isCashRequestOpen } from "@/lib/payment/cash-status";
 import { prisma } from "@/lib/prisma";
@@ -25,6 +26,12 @@ import {
 import { AttendanceCalendar } from "@/components/dashboard/AttendanceCalendar";
 
 export const dynamic = "force-dynamic";
+
+const NOTICE_TONE = {
+  amber: "rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900",
+  emerald: "rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900",
+  rose: "rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900",
+} as const;
 
 export default async function DashboardPage({
   searchParams,
@@ -53,7 +60,8 @@ export default async function DashboardPage({
   );
   const bookingPage = clampPage(resolvedSearch.bookingPage, bookingPageCount);
 
-  const [plans, memberships, trainers, bookings, watchedBookings, attendances, monthCheckIns] =
+  const noticeSince = new Date(now.getTime() - NOTICE_DAYS * 86_400_000);
+  const [plans, memberships, trainers, bookings, watchedBookings, attendances, monthCheckIns, refunds, gymCancels] =
     await Promise.all([
       prisma.membershipPlan.findMany({
         where: { isActive: true },
@@ -103,7 +111,33 @@ export default async function DashboardPage({
         },
         select: { checkInTime: true },
       }),
+      prisma.payment.findMany({
+        where: {
+          userId: user.id,
+          OR: [{ status: "REFUND_NEEDED" }, { status: "REFUNDED", updatedAt: { gt: noticeSince } }],
+        },
+        select: { status: true, amount: true },
+        orderBy: { updatedAt: "desc" },
+        take: 5,
+      }),
+      prisma.trainerBooking.findMany({
+        where: { memberId: user.id, status: "CANCELLED", cancelReason: { not: null }, updatedAt: { gt: noticeSince } },
+        select: { sessionStart: true, cancelReason: true, trainer: { select: { user: { select: { fullName: true } } } } },
+        orderBy: { updatedAt: "desc" },
+        take: 5,
+      }),
     ]);
+
+  const notices = memberNotices({
+    refunds: refunds.map((r) => ({ status: r.status, amount: Number(r.amount) })),
+    gymCancels: gymCancels.map((c) => ({
+      trainerName: c.trainer.user.fullName,
+      sessionStart: c.sessionStart,
+      cancelReason: c.cancelReason ?? "",
+    })),
+    memberships,
+    now,
+  });
 
   // Orders the member is still paying for. The page keeps checking them until one is paid.
   const openOrderIds = [
@@ -176,6 +210,19 @@ export default async function DashboardPage({
             )}
           </div>
         </div>
+
+        {notices.length > 0 && (
+          <Card>
+            <h2 className="text-lg font-bold text-slate-900">Pemberitahuan</h2>
+            <ul className="mt-3 space-y-2">
+              {notices.map((n) => (
+                <li key={n.text} className={NOTICE_TONE[n.tone]}>
+                  {n.text}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
 
         {/* Top Summary Grid */}
         <div className="grid gap-6 lg:grid-cols-3">

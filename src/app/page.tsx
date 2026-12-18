@@ -74,36 +74,6 @@ const FALLBACK_SECTIONS: Record<string, PublicSection> = {
   },
 };
 
-const FALLBACK_PLANS: PublicPlan[] = [
-  {
-    id: "preview-1",
-    isPopular: false,
-    name: "Bulanan Reguler",
-    description:
-      "Akses penuh seluruh peralatan gym, loker, dan ruang ganti selama 30 hari.",
-    price: 350000,
-    durationDays: 30,
-  },
-  {
-    id: "preview-2",
-    isPopular: true,
-    name: "Triwulan Pro (90 Hari)",
-    description:
-      "Hemat 15% untuk komitmen 3 bulan penuh, termasuk 1x analisis komposisi tubuh.",
-    price: 890000,
-    durationDays: 90,
-  },
-  {
-    id: "preview-3",
-    isPopular: false,
-    name: "Tahunan Elite (365 Hari)",
-    description:
-      "Akses prioritas sepanjang tahun, gratis handuk setiap kunjungan, dan 2 sesi PT perkenalan.",
-    price: 3200000,
-    durationDays: 365,
-  },
-];
-
 const FALLBACK_TRAINERS: PublicTrainer[] = [
   {
     id: "pt-1",
@@ -265,17 +235,15 @@ async function loadLandingData() {
 
     return {
       sections: sectionMap,
-      plans:
-        plans.length > 0
-          ? plans.map((p) => ({
-              id: p.id,
-              name: p.name,
-              description: p.description,
-              price: Number(p.price),
-              durationDays: p.durationDays,
-              isPopular: p.isPopular,
-            }))
-          : FALLBACK_PLANS,
+      // No sample prices: a visitor would take them as the real ones.
+      plans: plans.map((p) => ({
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        price: Number(p.price),
+        durationDays: p.durationDays,
+        isPopular: p.isPopular,
+      })),
       trainers:
         trainers.length > 0
           ? trainers.map((t) => ({
@@ -291,7 +259,7 @@ async function loadLandingData() {
   } catch {
     return {
       sections: FALLBACK_SECTIONS,
-      plans: FALLBACK_PLANS,
+      plans: [] as PublicPlan[],
       trainers: FALLBACK_TRAINERS,
     };
   }
@@ -450,6 +418,11 @@ export default async function HomePage() {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+              {plans.length === 0 && (
+                <p className="lg:col-span-3 rounded-2xl border border-[#D5D9D7] bg-[#F6F7F6] p-6 text-sm text-[#4B524F]">
+                  Paket membership belum tersedia. Silakan hubungi kami atau cek lagi nanti.
+                </p>
+              )}
               {plans.map((plan) => {
                 const highlighted = plan.isPopular;
                 return (

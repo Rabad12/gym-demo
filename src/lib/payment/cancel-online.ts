@@ -27,3 +27,24 @@ export async function cancelOnlinePayment(userId: string, paymentId: string, now
   });
   if (count === 0) throw new ClientError("Pembayaran ini sudah tidak aktif. Muat ulang halaman.", 409);
 }
+
+/**
+ * A booking being cancelled should not stay payable at Midtrans. Best effort: an order the member
+ * never opened is unknown to Midtrans and cannot be voided, and that must not block the cancel.
+ * Money already paid is applied first, so the cancel then sees a changed status and stops.
+ */
+export async function voidBookingOrders(trainerBookingId: string): Promise<void> {
+  if (!getMidtransConfig().serverKey) return;
+  const open = await prisma.payment.findMany({
+    where: { trainerBookingId, status: "UNPAID" },
+    select: { orderId: true },
+  });
+  for (const { orderId } of open) {
+    try {
+      await syncPaymentFromGateway(orderId);
+      await cancelMidtransOrder(orderId);
+    } catch (err) {
+      console.error(`[cancel] gagal menutup order ${orderId}:`, err);
+    }
+  }
+}

@@ -61,9 +61,10 @@ export async function confirmCash(opts: { paymentId: string; adminId: string; no
   const { now } = opts;
   const payment = await prisma.payment.findUnique({
     where: { id: opts.paymentId },
-    include: { userMembership: true },
+    include: { userMembership: true, user: { select: { deletedAt: true } } },
   });
   if (!payment) throw new ClientError("Permintaan tidak ditemukan.", 404);
+  if (payment.user.deletedAt) throw new ClientError("Akun member ini sudah dihapus. Jangan terima uangnya.", 409);
   if (payment.paymentMethod !== "CASH" || payment.status !== "UNPAID") {
     throw new ClientError("Permintaan tunai ini sudah tidak aktif.", 409);
   }
@@ -112,6 +113,7 @@ export function listOpenCashRequests(now: Date) {
       status: "UNPAID",
       expiresAt: { gt: now },
       userMembership: { status: "PENDING" },
+      user: { deletedAt: null },
     },
     select: {
       id: true,
