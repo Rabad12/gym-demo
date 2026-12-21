@@ -5,7 +5,9 @@ import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Eye, EyeOff, Pencil, Plus, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ScheduleRows } from "@/components/admin/ScheduleRows";
 import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
+import type { ScheduleWindow } from "@/lib/booking";
 import { formatRupiah } from "@/lib/utils";
 
 export interface AdminPlanRow {
@@ -295,6 +297,7 @@ export function AdminOperations({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [rateDigits, setRateDigits] = useState("");
+  const [shifts, setShifts] = useState<ScheduleWindow[]>([]);
   const [photoImg, setPhotoImg] = useState<HTMLImageElement | null>(null);
   const [crop, setCrop] = useState<Crop | null>(null);
   // Form edit: editor crop tertutup sampai diminta, supaya edit data lain tidak ikut menampilkan foto.
@@ -386,6 +389,7 @@ export function AdminOperations({
   // Foto yang sudah di-crop menggantikan file asli di FormData.
   async function buildTrainerForm(form: HTMLFormElement): Promise<FormData> {
     const fd = new FormData(form);
+    if (!editingTrainer) fd.set("schedules", JSON.stringify(shifts));
     if (photoImg && crop && (cropOpen || !editingTrainer)) {
       let blob: Blob | null;
       try {
@@ -425,6 +429,7 @@ export function AdminOperations({
   function openCreateTrainer() {
     setEditingTrainer(null);
     setRateDigits("");
+    setShifts([]);
     setPhotoImg(null);
     setCropOpen(false);
     setFormError(null);
@@ -980,6 +985,15 @@ export function AdminOperations({
               <Label htmlFor="trainer-bio">Bio (Opsional)</Label>
               <Input id="trainer-bio" name="bio" type="text" maxLength={1500} defaultValue={editingTrainer?.bio ?? ""} />
             </div>
+            {!editingTrainer && (
+              <fieldset className="sm:col-span-2">
+                <legend className="mb-2 text-sm font-semibold text-slate-800">Shift mingguan (WIB)</legend>
+                <ScheduleRows rows={shifts} onChange={setShifts} />
+                <p className="mt-1 text-xs text-slate-500">
+                  Minimal satu shift. Member hanya bisa booking di jam ini. Bisa diubah nanti di Jadwal &amp; Cuti Trainer.
+                </p>
+              </fieldset>
+            )}
             {editingTrainer && (
               <label className="sm:col-span-2 flex items-center gap-2 text-sm font-semibold text-slate-800">
                 <input

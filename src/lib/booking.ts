@@ -1,6 +1,8 @@
+import { BOOKING_MAX_DAYS, BOOKING_MIN_LEAD_HOURS, CANCEL_REFUND_HOURS } from "./env";
 import {
   formatJakartaTime,
   getJakartaDayOfWeek,
+  getTodayJakartaDateStr,
   minutesToTimeString,
   parseJakartaDateTime,
   timeStringToMinutes,
@@ -41,6 +43,29 @@ export function isBlockingBooking(
     return !booking.holdExpiresAt || booking.holdExpiresAt.getTime() > now.getTime();
   }
   return false;
+}
+
+const HOUR_MS = 3_600_000;
+
+/** Last WIB date ("YYYY-MM-DD") that can be booked. WIB has no DST, so days are plain milliseconds. */
+export function lastBookableDate(now: Date = new Date()): string {
+  return getTodayJakartaDateStr(new Date(now.getTime() + BOOKING_MAX_DAYS * 24 * HOUR_MS));
+}
+
+/** Why a session at this time cannot be booked yet/anymore, or null when it can. */
+function bookingWindowError(sessionStart: Date, now: Date): string | null {
+  if (sessionStart.getTime() - now.getTime() < BOOKING_MIN_LEAD_HOURS * HOUR_MS) {
+    return `Booking paling lambat ${BOOKING_MIN_LEAD_HOURS} jam sebelum sesi dimulai.`;
+  }
+  if (getTodayJakartaDateStr(sessionStart) > lastBookableDate(now)) {
+    return `Booking paling jauh ${BOOKING_MAX_DAYS} hari dari hari ini.`;
+  }
+  return null;
+}
+
+/** Whether a member cancelling a paid session now gets the money back. */
+export function isRefundableCancel(sessionStart: Date, now: Date = new Date()): boolean {
+  return sessionStart.getTime() - now.getTime() >= CANCEL_REFUND_HOURS * HOUR_MS;
 }
 
 /**
@@ -84,7 +109,7 @@ export function computeAvailableTrainerSlots(options: {
         minutesToTimeString(cursor + slotMinutes)
       );
 
-      if (slotStart.getTime() <= now.getTime()) {
+      if (bookingWindowError(slotStart, now)) {
         continue;
       }
 
@@ -101,6 +126,21 @@ export function computeAvailableTrainerSlots(options: {
   }
 
   return slots;
+}
+
+/** Whether a session (on one WIB date) lies inside one of the trainer's weekly windows. */
+export function fitsSchedule(sessionStart: Date, sessionEnd: Date, schedules: ScheduleWindow[]): boolean {
+  // Jakarta wall clock (UTC+7 fixed) read through the UTC getters.
+  const start = new Date(sessionStart.getTime() + 7 * 3600 * 1000);
+  const end = new Date(sessionEnd.getTime() + 7 * 3600 * 1000);
+  const startMin = start.getUTCHours() * 60 + start.getUTCMinutes();
+  const endMin = end.getUTCHours() * 60 + end.getUTCMinutes();
+  return schedules.some(
+    (s) =>
+      s.dayOfWeek === start.getUTCDay() &&
+      startMin >= timeStringToMinutes(s.startTime) &&
+      endMin <= timeStringToMinutes(s.endTime)
+  );
 }
 
 /**
@@ -120,8 +160,9 @@ export function validateBookingAgainstSchedule(options: {
   if (diffMs <= 0) {
     return { ok: false, message: "Waktu selesai harus setelah waktu mulai." };
   }
-  if (options.sessionStart.getTime() <= now.getTime()) {
-    return { ok: false, message: "Waktu booking harus di masa mendatang." };
+  const windowError = bookingWindowError(options.sessionStart, now);
+  if (windowError) {
+    return { ok: false, message: windowError };
   }
 
   const diffMinutes = Math.round(diffMs / 60000);
@@ -148,20 +189,7 @@ export function validateBookingAgainstSchedule(options: {
     };
   }
 
-  const dayOfWeek = jakartaStart.getUTCDay();
-  const reqStartMin =
-    jakartaStart.getUTCHours() * 60 + jakartaStart.getUTCMinutes();
-  const reqEndMin = jakartaEnd.getUTCHours() * 60 + jakartaEnd.getUTCMinutes();
-
-  const fitsSchedule = options.schedules.some((s) => {
-    if (s.dayOfWeek !== dayOfWeek) return false;
-    return (
-      reqStartMin >= timeStringToMinutes(s.startTime) &&
-      reqEndMin <= timeStringToMinutes(s.endTime)
-    );
-  });
-
-  if (!fitsSchedule) {
+  if (!fitsSchedule(options.sessionStart, options.sessionEnd, options.schedules)) {
     return {
       ok: false,
       message: "Jam yang dipilih di luar jadwal operasional trainer.",

@@ -48,6 +48,7 @@ enum PaymentStatus {
   FAILED
   EXPIRED
   REFUND_NEEDED
+  REFUNDED
 }
 
 // ==========================================
@@ -188,6 +189,8 @@ model TrainerBooking {
   holdExpiresAt      DateTime?     @map("hold_expires_at") @db.Timestamptz
   snapshotHourlyRate Decimal       @map("snapshot_hourly_rate") @db.Decimal(12, 2)
   notes              String?       @db.Text
+  // Only set when the trainer or an admin cancelled; the member sees it.
+  cancelReason       String?       @map("cancel_reason") @db.Text
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 

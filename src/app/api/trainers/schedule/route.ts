@@ -4,18 +4,12 @@ import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { scheduleProblem } from "@/lib/schedule-rules";
 import { formatJakartaDateTime } from "@/lib/timezone";
+import { assertBookingsFitSchedules, assertValidSchedules, schedulesSchema } from "@/lib/trainer-schedule";
 
 const scheduleSchema = z.object({
   trainerId: z.string().uuid(),
-  schedules: z.array(
-    z.object({
-      dayOfWeek: z.number().int().min(0).max(6),
-      startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-      endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-    })
-  ),
+  schedules: schedulesSchema,
 });
 
 const timeOffSchema = z.object({
@@ -42,10 +36,8 @@ export async function PUT(req: Request) {
     const body = scheduleSchema.parse(await req.json());
     const trainerId = await requireTrainerProfile(body.trainerId);
 
-    const problem = scheduleProblem(body.schedules);
-    if (problem) {
-      return NextResponse.json({ error: problem }, { status: 400 });
-    }
+    assertValidSchedules(body.schedules);
+    await assertBookingsFitSchedules([{ trainerId, schedules: body.schedules }], new Date());
 
     await prisma.$transaction(async (tx) => {
       await tx.trainerSchedule.deleteMany({ where: { trainerId } });

@@ -90,6 +90,8 @@ Dokumen ini mengunci keputusan arsitektur dari hasil review [plangymdemo.md](fil
   - Jika `Payment.status` sudah `PAID`, webhook ulang diabaikan dengan aman (`200 OK`).
   - Jika `PAID`, simpan `paidAt`, `paymentMethod`, `rawPayload`, lalu aktifkan `UserMembership` atau konfirmasi `TrainerBooking` dalam transaksi atomik yang sama.
   - Jika `FAILED` / `EXPIRED`, perbarui status `Payment`; untuk `TrainerBooking` yang masih `PENDING_PAYMENT`, lepaskan slot (`CANCELLED`).
+- **FR-4.5**: Membership bisa dibayar **tunai di tempat**. Member mengajukan (berlaku 15 menit), admin menekan "Terima tunai" setelah memegang uangnya, dan aktivasi lewat proses yang sama dengan pembayaran online. Tunai dan online tidak bisa terbuka bersamaan untuk satu membership.
+- **FR-4.6**: Pembayaran online membuka popup Midtrans Snap di dashboard. Tanpa client key atau kalau popup gagal dimuat, member diarahkan ke halaman Midtrans. Status lunas selalu dari server, bukan dari popup.
 
 ### Epic 5: Absensi QR Code Dinamis
 
@@ -104,20 +106,24 @@ Dokumen ini mengunci keputusan arsitektur dari hasil review [plangymdemo.md](fil
 
 ### Epic 6: Manajemen & Booking Personal Trainer
 
-- **FR-6.1**: Admin dapat menunjuk user menjadi `TRAINER` dan membuat/mengedit `TrainerProfile` (`specialization`, `bio`, `hourlyRate`, `photoUrl`, `isAvailable`).
-- **FR-6.2**: Trainer/Admin mengatur jadwal operasional mingguan (`TrainerSchedule`: `dayOfWeek`, `startTime`, `endTime` dalam zona waktu gym) dan pengecualian libur/cuti (`TrainerTimeOff`: rentang `startAt`–`endAt`, `reason`).
-- **FR-6.3**: Saat member memilih trainer dan tanggal, sistem menghitung slot tersedia berdasarkan `TrainerSchedule`, dikurangi `TrainerTimeOff` dan `TrainerBooking` aktif (`PENDING_PAYMENT` yang belum kedaluwarsa + `CONFIRMED`).
+- **FR-6.1**: Admin dapat menunjuk user menjadi `TRAINER` dan membuat/mengedit `TrainerProfile` (`specialization`, `bio`, `hourlyRate`, `photoUrl`, `isAvailable`). Saat menambah trainer baru, admin wajib mengisi minimal satu shift mingguan.
+- **FR-6.2**: Admin mengatur jadwal operasional mingguan (`TrainerSchedule`: `dayOfWeek`, `startTime`, `endTime` dalam zona waktu gym) dan pengecualian libur/cuti (`TrainerTimeOff`: rentang `startAt`–`endAt`, `reason`).
+- **FR-6.3**: Saat member memilih trainer dan tanggal, sistem menghitung slot tersedia berdasarkan `TrainerSchedule`, dikurangi `TrainerTimeOff` dan `TrainerBooking` aktif (`PENDING_PAYMENT` yang belum kedaluwarsa + `CONFIRMED`). Hanya slot yang mulai minimal 3 jam lagi dan paling jauh 14 hari (tanggal WIB) yang bisa dipesan.
 - **FR-6.4**: Saat member membuat booking:
   - Sistem memvalidasi `sessionStart < sessionEnd`, durasi sesuai aturan sesi (misal kelipatan 60 menit), berada dalam jam kerja trainer, dan member bukan trainer itu sendiri.
   - Booking dibuat dengan status `PENDING_PAYMENT` dan `holdExpiresAt = now() + 15 menit`.
   - Database menegakkan **PostgreSQL Exclusion Constraint** (`btree_gist`) pada `(trainer_id WITH =, tstzrange(session_start, session_end) WITH &&)` untuk baris berstatus `PENDING_PAYMENT` atau `CONFIRMED`, sehingga dua booking paralel tidak mungkin mengambil slot yang sama.
 - **FR-6.5**: Cron/background check atau validasi saat query membebaskan booking `PENDING_PAYMENT` yang melewati `holdExpiresAt` menjadi `CANCELLED`.
-- **FR-6.6**: Trainer atau Admin dapat menandai booking `CONFIRMED` menjadi `COMPLETED` setelah sesi selesai, atau `CANCELLED` sesuai kebijakan pembatalan.
+- **FR-6.6**: Trainer atau Admin dapat menandai booking `CONFIRMED` menjadi `COMPLETED` setelah sesi selesai.
+- **FR-6.7 — Pembatalan sesi lunas**:
+  - Member, minimal 12 jam sebelum sesi: refund 100%. Kurang dari 12 jam: tanpa refund. Setelah sesi mulai: tidak bisa batal.
+  - Trainer, sebelum sesi mulai: wajib mengisi `cancelReason` (terlihat oleh member), member selalu mendapat refund 100%. Admin mengikuti aturan yang sama dan tetap bisa membatalkan setelah sesi mulai.
+  - Refund menandai `Payment` sebagai `REFUND_NEEDED`. Admin mengembalikan uang secara manual, lalu menandainya `REFUNDED`.
 
 ### Epic 7: Dashboard Operasional
 
 - **FR-7.1 — Member Dashboard**: Status & sisa hari membership, tombol perpanjang/beli paket, QR Code dinamis 60 detik, jadwal sesi trainer mendatang, dan riwayat pembayaran/absensi.
-- **FR-7.2 — Trainer Dashboard**: Daftar sesi `CONFIRMED` hari ini/minggu ini, tombol tandai `COMPLETED`, pengaturan jadwal mingguan & tanggal libur.
+- **FR-7.2 — Trainer Dashboard**: Daftar sesi `CONFIRMED` hari ini/minggu ini, tombol tandai `COMPLETED`, pembatalan dengan alasan, jadwal mingguan & tanggal libur (hanya baca). Nama halaman: **Booking Trainer**.
 - **FR-7.3 — Admin Dashboard**: Ringkasan metrik (member aktif, check-in hari ini, pendapatan bulan berjalan, booking hari ini), manajemen user/paket/trainer/konten, daftar log pembayaran & absensi, serta akses cepat ke Scanner QR.
 
 ---

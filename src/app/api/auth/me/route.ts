@@ -41,6 +41,32 @@ export async function PATCH(req: Request) {
 export async function DELETE() {
   try {
     const user = await requireUser();
+    const now = new Date();
+    // Anything paid for or still being paid needs a living account, or the money has no owner.
+    const [membership, booking, payment] = await Promise.all([
+      prisma.userMembership.findFirst({ where: { userId: user.id, status: "ACTIVE", endDate: { gt: now } } }),
+      prisma.trainerBooking.findFirst({
+        where: {
+          memberId: user.id,
+          sessionEnd: { gt: now },
+          OR: [{ status: "CONFIRMED" }, { status: "PENDING_PAYMENT", holdExpiresAt: { gt: now } }],
+        },
+      }),
+      prisma.payment.findFirst({ where: { userId: user.id, status: "UNPAID", expiresAt: { gt: now } } }),
+    ]);
+    const blocker = membership
+      ? "membership yang masih aktif"
+      : booking
+        ? "sesi trainer yang akan datang"
+        : payment
+          ? "pembayaran yang belum selesai"
+          : null;
+    if (blocker) {
+      return NextResponse.json(
+        { error: `Akun belum bisa dihapus karena masih ada ${blocker}. Batalkan dulu atau hubungi admin.` },
+        { status: 409 }
+      );
+    }
     await removeSupabaseLogin(user.id);
     // Soft delete preserves financial & attendance audit logs (PRD Epic 2 FR-2.4)
     await prisma.user.update({

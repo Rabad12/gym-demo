@@ -10,7 +10,7 @@ export interface WebhookProcessResult {
   status: string;
 }
 
-const DONE_STATUSES = ["PAID", "REFUND_NEEDED"] as const;
+const DONE_STATUSES = ["PAID", "REFUND_NEEDED", "REFUNDED"] as const;
 
 /**
  * Idempotent atomic payment processor (PRD Epic 4 FR-4.4).
@@ -119,9 +119,15 @@ export async function processPaymentWebhook(
       } else if (payment.referenceType === "TRAINER_BOOKING" && booking) {
         let canConfirm = booking.status === "PENDING_PAYMENT";
 
-        // Paid after the booking was cancelled (hold ran out, member cancelled, older payment expired):
-        // revive it if the slot is still free and in the future.
-        if (booking.status === "CANCELLED" && booking.sessionStart > now) {
+        // Paid after the hold ran out or an older payment expired: revive it if the slot is still free
+        // and in the future. A cancel by a person must not come back: the trainer or an admin leaves
+        // a cancelReason, the member's own cancel clears holdExpiresAt.
+        if (
+          booking.status === "CANCELLED" &&
+          !booking.cancelReason &&
+          booking.holdExpiresAt &&
+          booking.sessionStart > now
+        ) {
           // Expired holds still count in the DB overlap constraint, so release them first.
           await tx.trainerBooking.updateMany({
             where: {
@@ -131,11 +137,12 @@ export async function processPaymentWebhook(
             },
             data: { status: "CANCELLED" },
           });
+          // Neither the trainer nor the member may already have another session at that time.
           const clash = await tx.trainerBooking.findFirst({
             where: {
-              trainerId: booking.trainerId,
+              OR: [{ trainerId: booking.trainerId }, { memberId: booking.memberId }],
+              AND: [{ OR: [{ status: "CONFIRMED" }, { status: "PENDING_PAYMENT", holdExpiresAt: { gt: now } }] }],
               id: { not: booking.id },
-              status: { in: ["PENDING_PAYMENT", "CONFIRMED"] },
               sessionStart: { lt: booking.sessionEnd },
               sessionEnd: { gt: booking.sessionStart },
             },

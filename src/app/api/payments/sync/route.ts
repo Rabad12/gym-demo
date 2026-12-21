@@ -23,11 +23,16 @@ export async function POST(req: Request) {
 
     const payment = await prisma.payment.findUnique({
       where: { orderId },
-      select: { userId: true },
+      select: { userId: true, paymentMethod: true, status: true },
     });
     // Same 404 for "not yours" and "not found", so order ids cannot be probed.
     if (!payment || (payment.userId !== user.id && user.role !== Role.ADMIN)) {
       return NextResponse.json({ error: "Transaksi tidak ditemukan." }, { status: 404 });
+    }
+
+    // Midtrans has never heard of a cash order; our own record is the answer.
+    if (payment.paymentMethod === "CASH") {
+      return NextResponse.json({ status: payment.status });
     }
 
     const result = await syncPaymentFromGateway(orderId);

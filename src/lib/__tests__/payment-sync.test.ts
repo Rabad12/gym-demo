@@ -78,6 +78,14 @@ describe("POST /api/payments/sync", () => {
     });
   });
 
+  it("answers a cash order from our own record, because Midtrans does not know it", async () => {
+    findUnique.mockResolvedValue({ userId: "user-1", paymentMethod: "CASH", status: "PAID" });
+    const res = await sync({ orderId: "MEM-1-ABC" });
+
+    expect(await res.json()).toEqual({ status: "PAID" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("404s when Midtrans does not know the order, and changes nothing", async () => {
     midtransSays(404, { status_code: "404", status_message: "Transaction doesn't exist." });
     const res = await sync({ orderId: "MEM-1-ABC" });

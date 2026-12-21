@@ -5,8 +5,12 @@ import { CalendarCheck, ScanLine, Users, Wallet } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { AdminOperations } from "@/components/admin/AdminOperations";
 import { AdminTrainerSchedule } from "@/components/admin/AdminTrainerSchedule";
+import { AdminTabs } from "@/components/admin/AdminTabs";
+import { CashPaymentsPanel } from "@/components/admin/CashPaymentsPanel";
+import { RefundDoneButton } from "@/components/admin/RefundDoneButton";
 import { Card } from "@/components/ui/primitives";
 import { getCurrentUser } from "@/lib/auth";
+import { cashRequestRows, listOpenCashRequests } from "@/lib/payment/cash";
 import { prisma } from "@/lib/prisma";
 import { formatRupiah } from "@/lib/utils";
 
@@ -37,6 +41,7 @@ export default async function AdminPage({
     trainers,
     refunds,
     trainerSchedules,
+    cashRequests,
   ] = await Promise.all([
     prisma.userMembership.count({
       where: { status: "ACTIVE", endDate: { gte: now } },
@@ -73,6 +78,7 @@ export default async function AdminPage({
       },
       orderBy: { user: { fullName: "asc" } },
     }),
+    listOpenCashRequests(now),
   ]);
 
   const sp = await searchParams;
@@ -138,6 +144,8 @@ export default async function AdminPage({
           </Link>
         </div>
 
+        <AdminTabs active="panel" cashCount={cashRequests.length} />
+
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
@@ -171,15 +179,18 @@ export default async function AdminPage({
           </Card>
         </div>
 
+        <CashPaymentsPanel requests={cashRequestRows(cashRequests)} />
+
         {refunds.length > 0 && (
           <Card className="space-y-3 border-rose-200">
             <h2 className="text-lg font-bold text-rose-700">Perlu refund manual ({refunds.length})</h2>
             <p className="text-sm text-slate-600">
-              Pembayaran ini sudah masuk, tapi sesi atau membership-nya tidak bisa dipakai. Refund lewat dashboard Midtrans.
+              Pembayaran ini sudah masuk, tapi sesi atau membership-nya dibatalkan atau tidak bisa dipakai. Refund
+              lewat dashboard Midtrans atau transfer, lalu klik &ldquo;Sudah direfund&rdquo;.
             </p>
             <ul className="divide-y divide-slate-200 text-sm">
               {refunds.map((p) => (
-                <li key={p.id} className="flex flex-wrap justify-between gap-2 py-2">
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span className="font-semibold text-slate-900">
                     {p.user.fullName}{" "}
                     <span className="font-normal text-slate-500">({p.user.email})</span>
@@ -187,6 +198,10 @@ export default async function AdminPage({
                   <span className="text-slate-700">
                     {p.orderId} · {formatRupiah(Number(p.amount))}
                   </span>
+                  <RefundDoneButton
+                    paymentId={p.id}
+                    label={`${p.user.fullName} ${formatRupiah(Number(p.amount))}`}
+                  />
                 </li>
               ))}
             </ul>

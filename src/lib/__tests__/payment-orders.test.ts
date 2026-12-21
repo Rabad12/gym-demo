@@ -99,6 +99,19 @@ describe("membership checkout", () => {
     expect(db.payment.create).not.toHaveBeenCalled();
   });
 
+  it("refuses an online order while a cash request is open, even after the preparing window", async () => {
+    db.userMembership.findFirst.mockResolvedValue({ id: "m-1", snapshotPrice: 300000 });
+    db.payment.findFirst.mockResolvedValue(
+      order({ paymentMethod: "CASH", createdAt: new Date(Date.now() - MIN) })
+    );
+
+    const res = await membershipCheckout(json({ planId: PLAN_ID }));
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("tunai");
+    expect(db.payment.create).not.toHaveBeenCalled();
+  });
+
   it("cancels the new order and answers 502 when Midtrans times out", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     createMidtransCheckout.mockRejectedValue(new Error("The operation was aborted due to timeout"));
@@ -111,10 +124,11 @@ describe("membership checkout", () => {
 });
 
 describe("payment retry for a trainer booking", () => {
-  it("paying again gives the booking's hold a fresh 15 minutes", async () => {
+  it("a new payment gives a recent booking's hold a fresh 15 minutes", async () => {
     const now = Date.now();
     db.trainerBooking.findFirst.mockResolvedValue({
       status: "PENDING_PAYMENT",
+      createdAt: new Date(now - 5 * MIN),
       holdExpiresAt: new Date(now + 5 * MIN),
       sessionStart: new Date(now + 86_400_000),
       sessionEnd: new Date(now + 86_400_000 + 60 * MIN),
@@ -143,6 +157,15 @@ describe("cron expiry", () => {
 
     expect(res.status).toBe(401);
     expect(db.payment.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("leaves a pending membership alone while any of its payments is still open, cash or online", async () => {
+    await cron(new Request("http://test", { headers: { authorization: "Bearer s3cret" } }));
+
+    const pending = db.userMembership.updateMany.mock.calls.find(([arg]) => arg.where.status === "PENDING")![0];
+    expect(pending.where.payments).toEqual({
+      none: { status: "UNPAID", expiresAt: { gt: expect.any(Date) } },
+    });
   });
 
   it("expires only unpaid orders whose payment window has passed", async () => {

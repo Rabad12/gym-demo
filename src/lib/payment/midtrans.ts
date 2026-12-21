@@ -191,3 +191,23 @@ export async function fetchMidtransStatus(orderId: string): Promise<MidtransStat
   }
   return data as MidtransStatus;
 }
+
+/** Voids a pending order at Midtrans. False when Midtrans refuses (settled, expired, or a method that cannot be voided). */
+export async function cancelMidtransOrder(orderId: string): Promise<boolean> {
+  const { statusBase, serverKey } = getMidtransConfig();
+  if (!serverKey) {
+    throw new Error("MIDTRANS_SERVER_KEY belum dikonfigurasi.");
+  }
+  const response = await fetch(`${statusBase}/v2/${encodeURIComponent(orderId)}/cancel`, {
+    method: "POST",
+    signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
+    headers: {
+      Accept: "application/json",
+      Authorization: `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}`,
+    },
+    cache: "no-store",
+  });
+  if (response.ok) return true;
+  console.error(`[midtrans] cancel refused (${response.status}):`, await response.text());
+  return false;
+}

@@ -46,6 +46,8 @@ export async function GET(req: Request) {
           where: {
             status: "PENDING",
             createdAt: { lt: new Date(now.getTime() - PENDING_CHECKOUT_MS) },
+            // The membership can be older than its latest payment ("Bayar Ulang" or a cash request at the desk).
+            payments: { none: { status: "UNPAID", expiresAt: { gt: now } } },
           },
           data: { status: "CANCELLED" },
         }),

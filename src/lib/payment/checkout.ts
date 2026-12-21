@@ -1,4 +1,4 @@
-import type { Payment, Prisma, User } from "@prisma/client";
+import type { MembershipPlan, Payment, Prisma, User } from "@prisma/client";
 import { ClientError } from "@/lib/errors";
 import { PAYMENT_WINDOW_MINUTES } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
@@ -15,6 +15,21 @@ const PREPARING_WINDOW_MS = 30_000;
 export type OrderReference =
   | { referenceType: "MEMBERSHIP"; userMembershipId: string }
   | { referenceType: "TRAINER_BOOKING"; trainerBookingId: string };
+
+// A member still waiting to pay for this plan keeps that membership; a new click reuses it.
+export async function pendingMembershipFor(tx: Prisma.TransactionClient, userId: string, plan: MembershipPlan) {
+  // Lock the member first, so two clicks at once run one after the other.
+  await tx.user.update({ where: { id: userId }, data: { updatedAt: new Date() } });
+  return (
+    (await tx.userMembership.findFirst({
+      where: { userId, planId: plan.id, status: "PENDING" },
+      orderBy: { createdAt: "desc" },
+    })) ??
+    (await tx.userMembership.create({
+      data: { userId, planId: plan.id, snapshotPrice: plan.price, status: "PENDING" },
+    }))
+  );
+}
 
 // Membuka order yang masih terbuka untuk satu membership/booking, atau membuat order baru.
 // Member dikunci dulu: dua klik bersamaan jalan satu per satu, dan klik kedua melihat hasil klik pertama.
@@ -35,6 +50,9 @@ export async function openPaymentFor(
     where: { userId: opts.userId, status: "UNPAID", expiresAt: { gt: now }, ...link },
     orderBy: { createdAt: "desc" },
   });
+  if (open?.paymentMethod === "CASH") {
+    throw new ClientError("Ada permintaan bayar tunai yang sedang berjalan. Batalkan dulu atau tunggu admin.", 409);
+  }
   // An order whose payment page is still open is reused, so the member can never pay twice.
   if (open?.checkoutUrl) return { payment: open, reused: true };
   if (open && now.getTime() - open.createdAt.getTime() < PREPARING_WINDOW_MS) {
@@ -47,7 +65,8 @@ export async function openPaymentFor(
       userId: opts.userId,
       referenceType: reference.referenceType,
       ...link,
-      amount: opts.amount,
+      // Midtrans only takes whole rupiah; storing the same number keeps the webhook amount check honest.
+      amount: Math.round(opts.amount),
       orderId: newOrderId(reference.referenceType === "MEMBERSHIP" ? "MEM" : "TRB"),
       idempotencyKey: crypto.randomUUID(),
       status: "UNPAID",
