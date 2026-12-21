@@ -52,6 +52,7 @@ const cashPayment = (over: Record<string, unknown> = {}) => ({
   expiresAt: new Date(Date.now() + 10 * MIN),
   userMembershipId: MEMBERSHIP_ID,
   userMembership: { id: MEMBERSHIP_ID, status: "PENDING" },
+  user: { deletedAt: null },
   ...over,
 });
 

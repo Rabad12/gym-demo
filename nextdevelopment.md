@@ -9,25 +9,25 @@ Urutan prioritas: kerjakan 1 sampai 4 dulu, karena menyangkut uang dan sesi yang
 
 ## Must fix
 
-- [ ] **1. Batal booking tidak menutup pesanan Midtrans**
+- [x] **1. Batal booking tidak menutup pesanan Midtrans** (dikerjakan 2026-12-21, tes ada, belum diuji di browser)
   - File: `src/app/api/bookings/[id]/route.ts` (baris 99–114), `src/lib/payment/webhook.ts` (baris 119–145)
   - Masalah: member membatalkan booking yang belum dibayar, tapi pesanan Midtrans tetap terbuka sampai 15 menit. Member bisa tetap bayar, lalu webhook menghidupkan lagi booking itu, karena pembatalan member tidak punya `cancelReason`.
   - Perbaikan: saat member membatalkan booking PENDING_PAYMENT, jalankan juga pembatalan pesanan seperti `cancelOnlinePayment`. Atau jangan hidupkan lagi booking yang dibatalkan member.
   - Kalau dilewati: uang masuk untuk sesi yang sudah dibatalkan, dan member tidak tahu.
 
-- [ ] **2. Hapus akun tidak memeriksa apa pun**
+- [x] **2. Hapus akun tidak memeriksa apa pun** (dikerjakan 2026-12-21, tes ada, belum diuji di browser)
   - File: `src/app/api/auth/me/route.ts` (baris 41–54), `src/lib/payment/cash.ts` (`confirmCash`, `listOpenCashRequests`)
   - Masalah: membership ACTIVE, booking yang sudah dibayar, dan permintaan tunai yang masih terbuka tidak dicek. Admin masih bisa menerima tunai dari akun yang sudah dihapus, karena kedua fungsi itu tidak melihat `deletedAt`.
   - Perbaikan: tolak hapus akun kalau masih ada membership ACTIVE, booking ke depan, atau pembayaran UNPAID. Tambahkan `user: { deletedAt: null }` di `listOpenCashRequests` dan cek yang sama di `confirmCash`.
   - Kalau dilewati: uang diterima untuk akun mati, dan sesi berbayar tidak punya pemilik aktif.
 
-- [ ] **3. Harga paket desimal membuat pembayaran dianggap salah nominal**
+- [x] **3. Harga paket desimal membuat pembayaran dianggap salah nominal** (dikerjakan 2026-12-21, tes ada)
   - File: `src/app/api/memberships/plans/route.ts` (baris 11), `src/app/api/memberships/plans/[id]/route.ts` (baris 11), `src/lib/payment/midtrans.ts` (baris 117), `src/lib/payment/webhook.ts` (baris 77)
   - Masalah: admin bisa mengisi harga 150000,5. Pesanan menyimpan 150000,5, Midtrans menerima hasil pembulatan 150001, lalu webhook memberi status REFUND_NEEDED walaupun pembayarannya benar.
   - Perbaikan: pakai `z.coerce.number().int().positive()` di kedua route paket. Atau bulatkan nominal sebelum disimpan di `openPaymentFor`.
   - Kalau dilewati: setiap pembayaran paket dengan harga desimal masuk daftar refund dan harus dibereskan manual.
 
-- [ ] **4. Jadwal trainer bisa diubah walaupun ada sesi berbayar**
+- [x] **4. Jadwal trainer bisa diubah walaupun ada sesi berbayar** (dikerjakan 2026-12-21, tes ada, belum diuji di browser)
   - File: `src/app/api/trainers/schedule/route.ts` (PUT, baris 33–62), `src/app/api/trainers/schedule/bulk/route.ts` (PUT)
   - Masalah: cuti sudah dicek terhadap booking, tapi jadwal tidak. Booking CONFIRMED yang sudah dibayar tetap ada walaupun jamnya sudah dihapus dari jadwal, dan admin tidak diberi tahu.
   - Perbaikan: di PUT dan bulk, cari booking CONFIRMED atau PENDING_PAYMENT yang jatuh di luar jadwal baru. Tolak perubahan dan tampilkan daftar bentrokannya, seperti cuti.

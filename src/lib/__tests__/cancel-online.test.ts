@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = {
-  payment: { findFirst: vi.fn(), updateMany: vi.fn() },
+  payment: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
 };
 const syncPaymentFromGateway = vi.fn();
 const cancelMidtransOrder = vi.fn();
@@ -11,7 +11,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/lib/payment/sync", () => ({ syncPaymentFromGateway }));
 vi.mock("@/lib/payment/midtrans", () => ({ cancelMidtransOrder, getMidtransConfig }));
 
-const { cancelOnlinePayment } = await import("../payment/cancel-online");
+const { cancelOnlinePayment, closeOpenBookingPayments } = await import("../payment/cancel-online");
 
 const NOW = new Date("2026-12-17T07:40:00Z");
 const PAYMENT_ID = "9c7d1e2f-2222-4333-8444-555566667777";
@@ -78,5 +78,61 @@ describe("cancelOnlinePayment", () => {
     db.payment.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(cancelOnlinePayment("user-1", PAYMENT_ID, NOW)).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe("closeOpenBookingPayments", () => {
+  const BOOKING_ID = "b1b2c3d4-0000-4000-8000-000000000001";
+
+  beforeEach(() => {
+    db.payment.findMany.mockResolvedValue([{ orderId: "TRB-1" }]);
+    db.payment.findUnique.mockResolvedValue({ status: "UNPAID" });
+    syncPaymentFromGateway.mockResolvedValue({ handled: true, alreadyProcessed: false, paymentId: "p1", status: "UNPAID" });
+  });
+
+  it("syncs each open order, then voids it at Midtrans before the booking is cancelled", async () => {
+    await closeOpenBookingPayments(BOOKING_ID, NOW);
+
+    expect(db.payment.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { trainerBookingId: BOOKING_ID, status: "UNPAID", expiresAt: { gt: NOW } },
+      })
+    );
+    expect(syncPaymentFromGateway).toHaveBeenCalledWith("TRB-1");
+    expect(cancelMidtransOrder).toHaveBeenCalledWith("TRB-1");
+    expect(syncPaymentFromGateway.mock.invocationCallOrder[0]).toBeLessThan(
+      cancelMidtransOrder.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("refuses the cancel when Midtrans will not void the order", async () => {
+    cancelMidtransOrder.mockResolvedValue(false);
+
+    await expect(closeOpenBookingPayments(BOOKING_ID, NOW)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("does not void an order that was paid while it was being checked", async () => {
+    db.payment.findUnique.mockResolvedValue({ status: "PAID" });
+
+    await closeOpenBookingPayments(BOOKING_ID, NOW);
+
+    expect(cancelMidtransOrder).not.toHaveBeenCalled();
+  });
+
+  it("skips an order that Midtrans does not know", async () => {
+    syncPaymentFromGateway.mockResolvedValue(null);
+
+    await closeOpenBookingPayments(BOOKING_ID, NOW);
+
+    expect(cancelMidtransOrder).not.toHaveBeenCalled();
+  });
+
+  it("does nothing in mock mode, where there is no order at Midtrans", async () => {
+    getMidtransConfig.mockReturnValue({ serverKey: "" });
+
+    await closeOpenBookingPayments(BOOKING_ID, NOW);
+
+    expect(db.payment.findMany).not.toHaveBeenCalled();
+    expect(cancelMidtransOrder).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@ import { handleApiError } from "@/lib/api-response";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatJakartaDateTime } from "@/lib/timezone";
+import { assertBookingsFitSchedules } from "@/lib/schedule-guard";
 import { assertValidSchedules, schedulesSchema } from "@/lib/trainer-schedule";
 
 const scheduleSchema = z.object({
@@ -37,6 +38,7 @@ export async function PUT(req: Request) {
     const trainerId = await requireTrainerProfile(body.trainerId);
 
     assertValidSchedules(body.schedules);
+    await assertBookingsFitSchedules(new Map([[trainerId, body.schedules]]));
 
     await prisma.$transaction(async (tx) => {
       await tx.trainerSchedule.deleteMany({ where: { trainerId } });

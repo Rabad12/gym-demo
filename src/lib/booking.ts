@@ -128,6 +128,26 @@ export function computeAvailableTrainerSlots(options: {
   return slots;
 }
 
+/** Whether a session sits inside one of the trainer's weekly windows, judged in WIB. */
+export function fitsWeeklySchedule(
+  sessionStart: Date,
+  sessionEnd: Date,
+  schedules: ScheduleWindow[]
+): boolean {
+  const jakartaStart = new Date(sessionStart.getTime() + 7 * HOUR_MS);
+  const jakartaEnd = new Date(sessionEnd.getTime() + 7 * HOUR_MS);
+  const dayOfWeek = jakartaStart.getUTCDay();
+  const reqStartMin = jakartaStart.getUTCHours() * 60 + jakartaStart.getUTCMinutes();
+  const reqEndMin = jakartaEnd.getUTCHours() * 60 + jakartaEnd.getUTCMinutes();
+
+  return schedules.some(
+    (s) =>
+      s.dayOfWeek === dayOfWeek &&
+      reqStartMin >= timeStringToMinutes(s.startTime) &&
+      reqEndMin <= timeStringToMinutes(s.endTime)
+  );
+}
+
 /**
  * Validates that a requested booking window falls within trainer working hours
  * in Asia/Jakarta and does not conflict with time-offs.
@@ -174,20 +194,7 @@ export function validateBookingAgainstSchedule(options: {
     };
   }
 
-  const dayOfWeek = jakartaStart.getUTCDay();
-  const reqStartMin =
-    jakartaStart.getUTCHours() * 60 + jakartaStart.getUTCMinutes();
-  const reqEndMin = jakartaEnd.getUTCHours() * 60 + jakartaEnd.getUTCMinutes();
-
-  const fitsSchedule = options.schedules.some((s) => {
-    if (s.dayOfWeek !== dayOfWeek) return false;
-    return (
-      reqStartMin >= timeStringToMinutes(s.startTime) &&
-      reqEndMin <= timeStringToMinutes(s.endTime)
-    );
-  });
-
-  if (!fitsSchedule) {
+  if (!fitsWeeklySchedule(options.sessionStart, options.sessionEnd, options.schedules)) {
     return {
       ok: false,
       message: "Jam yang dipilih di luar jadwal operasional trainer.",

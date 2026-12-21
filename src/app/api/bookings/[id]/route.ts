@@ -5,6 +5,7 @@ import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
 import { isRefundableCancel } from "@/lib/booking";
 import { ClientError } from "@/lib/errors";
+import { closeOpenBookingPayments } from "@/lib/payment/cancel-online";
 import { prisma } from "@/lib/prisma";
 
 const updateBookingSchema = z.object({
@@ -96,6 +97,11 @@ export async function PATCH(
     const refundDue =
       status === "CANCELLED" && isPaid && (byStaff || isRefundableCancel(booking.sessionStart));
 
+    // Void the Midtrans order before the cancel, so a payment cannot arrive after it.
+    if (status === "CANCELLED" && booking.status === "PENDING_PAYMENT") {
+      await closeOpenBookingPayments(booking.id, new Date());
+    }
+
     const refund = await prisma.$transaction(async (tx) => {
       // Conditional on the status we checked, so a payment or second click in between cannot be overwritten.
       const { count } = await tx.trainerBooking.updateMany({
@@ -104,6 +110,12 @@ export async function PATCH(
       });
       if (count === 0) {
         throw new ClientError("Status sesi baru saja berubah. Muat ulang halaman.", 409);
+      }
+      if (status === "CANCELLED" && booking.status === "PENDING_PAYMENT") {
+        await tx.payment.updateMany({
+          where: { trainerBookingId: id, status: "UNPAID" },
+          data: { status: "EXPIRED" },
+        });
       }
       if (!refundDue) return false;
       const flagged = await tx.payment.updateMany({
