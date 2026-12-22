@@ -6,7 +6,6 @@ const db = {
   trainerSchedule: { deleteMany: vi.fn(), createMany: vi.fn() },
   $transaction: vi.fn(),
 };
-db.$transaction.mockImplementation((fn: (tx: typeof db) => unknown) => fn(db));
 
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/lib/auth", () => ({
@@ -14,8 +13,8 @@ vi.mock("@/lib/auth", () => ({
   AuthError: class AuthError extends Error {},
 }));
 
-const { fitsWeeklySchedule } = await import("../booking");
-const { assertBookingsFitSchedules } = await import("../schedule-guard");
+const { fitsSchedule } = await import("../booking");
+const { assertBookingsFitSchedules } = await import("../trainer-schedule");
 const { PUT: putTrainerSchedule } = await import("../../app/api/trainers/schedule/route");
 const { PUT: putBulkSchedule } = await import("../../app/api/trainers/schedule/bulk/route");
 
@@ -27,6 +26,7 @@ const AFTERNOON = [{ dayOfWeek: 2, startTime: "13:00", endTime: "20:00" }];
 const WEDNESDAY_ONLY = [{ dayOfWeek: 3, startTime: "07:00", endTime: "20:00" }];
 
 const TRAINER_ID = "11111111-1111-4111-8111-111111111111";
+const NOW = new Date("2026-12-17T00:00:00Z");
 const stranded = (trainerId = "t1") => ({
   trainerId,
   sessionStart: TUE_10,
@@ -42,17 +42,17 @@ beforeEach(() => {
   db.trainerProfile.findMany.mockResolvedValue([{ id: TRAINER_ID }]);
 });
 
-describe("fitsWeeklySchedule", () => {
+describe("fitsSchedule", () => {
   it("accepts a session inside one of the trainer's windows", () => {
-    expect(fitsWeeklySchedule(TUE_10, TUE_11, MORNING)).toBe(true);
+    expect(fitsSchedule(TUE_10, TUE_11, MORNING)).toBe(true);
   });
 
   it("rejects a session outside every window on that day", () => {
-    expect(fitsWeeklySchedule(TUE_10, TUE_11, AFTERNOON)).toBe(false);
+    expect(fitsSchedule(TUE_10, TUE_11, AFTERNOON)).toBe(false);
   });
 
   it("rejects a session on a day that has no window", () => {
-    expect(fitsWeeklySchedule(TUE_10, TUE_11, WEDNESDAY_ONLY)).toBe(false);
+    expect(fitsSchedule(TUE_10, TUE_11, WEDNESDAY_ONLY)).toBe(false);
   });
 });
 
@@ -60,26 +60,27 @@ describe("assertBookingsFitSchedules", () => {
   it("refuses new hours that leave a confirmed session outside them, naming the member", async () => {
     db.trainerBooking.findMany.mockResolvedValue([stranded()]);
 
-    await expect(assertBookingsFitSchedules(new Map([["t1", AFTERNOON]]))).rejects.toMatchObject({
-      status: 409,
-      message: expect.stringContaining("Budi"),
-    });
+    await expect(
+      assertBookingsFitSchedules([{ trainerId: "t1", schedules: AFTERNOON }], NOW)
+    ).rejects.toMatchObject({ status: 409, message: expect.stringContaining("Budi") });
   });
 
   it("refuses to clear all hours while sessions are still booked", async () => {
     db.trainerBooking.findMany.mockResolvedValue([stranded()]);
 
-    await expect(assertBookingsFitSchedules(new Map([["t1", []]]))).rejects.toMatchObject({ status: 409 });
+    await expect(assertBookingsFitSchedules([{ trainerId: "t1", schedules: [] }], NOW)).rejects.toMatchObject({
+      status: 409,
+    });
   });
 
   it("passes when every session still fits the new hours", async () => {
     db.trainerBooking.findMany.mockResolvedValue([stranded()]);
 
-    await expect(assertBookingsFitSchedules(new Map([["t1", MORNING]]))).resolves.toBeUndefined();
+    await expect(assertBookingsFitSchedules([{ trainerId: "t1", schedules: MORNING }], NOW)).resolves.toBeUndefined();
   });
 
   it("only looks at confirmed sessions and live holds", async () => {
-    await assertBookingsFitSchedules(new Map([["t1", MORNING]]));
+    await assertBookingsFitSchedules([{ trainerId: "t1", schedules: MORNING }], NOW);
 
     expect(db.trainerBooking.findMany).toHaveBeenCalledWith(
       expect.objectContaining({

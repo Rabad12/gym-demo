@@ -4,8 +4,8 @@ const db = {
   user: { findUnique: vi.fn(), update: vi.fn() },
   trainerProfile: { findUnique: vi.fn(), update: vi.fn() },
   trainerBooking: { count: vi.fn() },
-  payment: { updateMany: vi.fn() },
-  membershipPlan: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+  payment: { findUnique: vi.fn(), updateMany: vi.fn() },
+  membershipPlan: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   $transaction: vi.fn(),
 };
 db.$transaction.mockImplementation((arg: unknown) =>
@@ -32,6 +32,7 @@ const { POST: createTrainerAccount } = await import("../../app/api/admin/trainer
 const { POST: markRefunded } = await import("../../app/api/admin/refunds/[id]/route");
 const { POST: createTrainer } = await import("../../app/api/trainers/route");
 const { PATCH: patchPlan } = await import("../../app/api/memberships/plans/[id]/route");
+const { POST: createPlan } = await import("../../app/api/memberships/plans/route");
 
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const jsonRequest = (body: unknown) =>
@@ -115,16 +116,48 @@ describe("new trainer account needs shifts", () => {
 });
 
 describe("mark refunded", () => {
-  it("only moves a payment that is waiting for a refund", async () => {
-    const req = () => new Request("http://localhost/test", { method: "POST" });
-    db.payment.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
-    const id = "11111111-1111-4111-8111-111111111111";
-    expect((await markRefunded(req(), ctx(id))).status).toBe(200);
-    expect(db.payment.updateMany).toHaveBeenCalledWith({
-      where: { id, status: "REFUND_NEEDED" },
-      data: { status: "REFUNDED" },
+  const id = "11111111-1111-4111-8111-111111111111";
+  const req = (body: unknown) => new Request("http://localhost/test", { method: "POST", body: JSON.stringify(body) });
+
+  beforeEach(() => {
+    db.payment.findUnique.mockResolvedValue({ status: "REFUND_NEEDED", amount: 300000, rawPayload: { order_id: "TRB-1" } });
+    db.payment.updateMany.mockResolvedValue({ count: 1 });
+  });
+
+  it("keeps who refunded, how much, when and the reference, next to the gateway payload", async () => {
+    expect((await markRefunded(req({ note: " REF-123 transfer BCA " }), ctx(id))).status).toBe(200);
+    const call = db.payment.updateMany.mock.calls[0][0];
+    expect(call.where).toEqual({ id, status: "REFUND_NEEDED" });
+    expect(call.data.status).toBe("REFUNDED");
+    expect(call.data.rawPayload).toMatchObject({
+      order_id: "TRB-1",
+      refund: { amount: 300000, note: "REF-123 transfer BCA", refundedBy: "admin-1" },
     });
-    expect((await markRefunded(req(), ctx(id))).status).toBe(404);
+    expect(new Date(call.data.rawPayload.refund.refundedAt).getTime()).not.toBeNaN();
+  });
+
+  it("needs a note", async () => {
+    expect((await markRefunded(req({ note: " " }), ctx(id))).status).toBe(400);
+    expect(db.payment.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("only moves a payment that is waiting for a refund", async () => {
+    db.payment.findUnique.mockResolvedValue({ status: "REFUNDED", amount: 1, rawPayload: null });
+    expect((await markRefunded(req({ note: "REF-1" }), ctx(id))).status).toBe(404);
+    db.payment.findUnique.mockResolvedValue({ status: "REFUND_NEEDED", amount: 1, rawPayload: null });
+    db.payment.updateMany.mockResolvedValue({ count: 0 });
+    expect((await markRefunded(req({ note: "REF-1" }), ctx(id))).status).toBe(404);
+  });
+});
+
+describe("plan price", () => {
+  it("refuses a price with decimals, which Midtrans would round", async () => {
+    const plan = { name: "Bulanan", price: 150000.5, durationDays: 30 };
+    const post = (body: unknown) => createPlan(new Request("http://localhost/test", { method: "POST", body: JSON.stringify(body) }));
+    expect((await post(plan)).status).toBe(400);
+    expect((await patchPlan(jsonRequest({ price: 150000.5 }), ctx("p1"))).status).toBe(400);
+    expect(db.membershipPlan.create).not.toHaveBeenCalled();
+    expect(db.membershipPlan.update).not.toHaveBeenCalled();
   });
 });
 

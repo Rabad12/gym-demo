@@ -97,21 +97,25 @@ export async function PATCH(
     const refundDue =
       status === "CANCELLED" && isPaid && (byStaff || isRefundableCancel(booking.sessionStart));
 
-    // Void the Midtrans order before the cancel, so a payment cannot arrive after it.
-    if (status === "CANCELLED" && booking.status === "PENDING_PAYMENT") {
-      await closeOpenBookingPayments(booking.id, new Date());
-    }
+    const unpaidCancel = status === "CANCELLED" && booking.status === "PENDING_PAYMENT";
+    // Strict: if Midtrans will not void the order, the cancel is refused and nothing changes.
+    if (unpaidCancel) await closeOpenBookingPayments(id, new Date());
 
     const refund = await prisma.$transaction(async (tx) => {
       // Conditional on the status we checked, so a payment or second click in between cannot be overwritten.
       const { count } = await tx.trainerBooking.updateMany({
         where: { id, status: booking.status },
-        data: { status, ...(byStaff ? { cancelReason: reason } : {}) },
+        data: {
+          status,
+          ...(byStaff ? { cancelReason: reason } : {}),
+          // No hold left marks a cancel by a person, so a late payment is refunded, not revived.
+          ...(unpaidCancel ? { holdExpiresAt: null } : {}),
+        },
       });
       if (count === 0) {
         throw new ClientError("Status sesi baru saja berubah. Muat ulang halaman.", 409);
       }
-      if (status === "CANCELLED" && booking.status === "PENDING_PAYMENT") {
+      if (unpaidCancel) {
         await tx.payment.updateMany({
           where: { trainerBookingId: id, status: "UNPAID" },
           data: { status: "EXPIRED" },

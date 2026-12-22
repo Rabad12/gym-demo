@@ -4,8 +4,8 @@ import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { assertBookingsFitSchedules } from "@/lib/schedule-guard";
 import { scheduleProblem } from "@/lib/schedule-rules";
+import { assertBookingsFitSchedules } from "@/lib/trainer-schedule";
 
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
@@ -49,7 +49,7 @@ export async function PUT(req: Request) {
     if (found.length !== ids.length) {
       return NextResponse.json({ error: "Ada trainer yang tidak ditemukan." }, { status: 404 });
     }
-    await assertBookingsFitSchedules(new Map(trainers.map((t) => [t.trainerId, t.schedules])));
+    await assertBookingsFitSchedules(trainers, new Date());
 
     await prisma.$transaction(async (tx) => {
       await tx.trainerSchedule.deleteMany({ where: { trainerId: { in: ids } } });

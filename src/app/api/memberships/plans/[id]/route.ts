@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 const updatePlanSchema = z.object({
   name: z.string().min(2).max(100).optional(),
   description: z.string().max(1000).optional().nullable(),
-  price: z.coerce.number().int("Harga harus bilangan bulat tanpa desimal.").positive().optional(),
+  price: z.coerce.number().int("Harga harus rupiah bulat, tanpa desimal.").positive().optional(),
   durationDays: z.coerce.number().int().positive().optional(),
   isActive: z.boolean().optional(),
   isPopular: z.boolean().optional(),

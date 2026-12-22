@@ -19,6 +19,8 @@ export async function POST(req: Request) {
     let amount = 0;
     let itemName = "Gym Transaction";
     let reference: OrderReference;
+    // Latest hold a new payment may give the booking (booking time + two holds).
+    let holdCap: Date | null = null;
 
     if (referenceType === "MEMBERSHIP") {
       const membership = await prisma.userMembership.findFirst({
@@ -57,17 +59,21 @@ export async function POST(req: Request) {
       amount = Math.round(Number(booking.snapshotHourlyRate) * hours);
       itemName = `Sesi PT ${booking.trainer.user.fullName}`;
       reference = { referenceType, trainerBookingId: referenceId };
+      holdCap = new Date(booking.createdAt.getTime() + 2 * BOOKING_HOLD_MINUTES * 60 * 1000);
     }
 
     const { payment, reused } = await prisma.$transaction(async (tx) => {
-      // Paying again gives the booking a fresh hold, so the payment window never outlives the hold.
-      if (reference.referenceType === "TRAINER_BOOKING") {
+      const opened = await openPaymentFor(tx, { userId: user.id, amount, reference });
+      // Only a new payment gets a fresh hold, and never past the cap, so "Bayar Ulang" cannot keep a
+      // slot forever. A payment arriving after the hold still confirms the booking if the slot is free.
+      if (reference.referenceType === "TRAINER_BOOKING" && holdCap && !opened.reused) {
+        const fresh = new Date(Date.now() + BOOKING_HOLD_MINUTES * 60 * 1000);
         await tx.trainerBooking.update({
           where: { id: reference.trainerBookingId },
-          data: { holdExpiresAt: new Date(Date.now() + BOOKING_HOLD_MINUTES * 60 * 1000) },
+          data: { holdExpiresAt: fresh < holdCap ? fresh : holdCap },
         });
       }
-      return openPaymentFor(tx, { userId: user.id, amount, reference });
+      return opened;
     });
 
     if (reused) {

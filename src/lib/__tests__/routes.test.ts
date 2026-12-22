@@ -5,7 +5,7 @@ const db = {
   user: { findUnique: vi.fn(), update: vi.fn() },
   userMembership: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
   attendance: { create: vi.fn() },
-  trainerBooking: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() },
+  trainerBooking: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() },
   trainerProfile: { findUnique: vi.fn(), findMany: vi.fn() },
   trainerSchedule: { deleteMany: vi.fn(), createMany: vi.fn() },
   trainerTimeOff: { create: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
@@ -37,6 +37,8 @@ vi.mock("@/lib/qr", () => ({
 }));
 vi.mock("@/lib/attendance", () => ({ findTodayCheckIn: todayCheckIn }));
 vi.mock("@/lib/payment/midtrans", () => ({ createMidtransCheckout }));
+const closeOpenBookingPayments = vi.fn();
+vi.mock("@/lib/payment/cancel-online", () => ({ closeOpenBookingPayments }));
 
 const checkIn = (await import("@/app/api/attendances/check-in/route")).POST;
 const patchBooking = (await import("@/app/api/bookings/[id]/route")).PATCH;
@@ -46,6 +48,8 @@ const postTimeOff = scheduleRoute.POST;
 const deleteTimeOff = (scheduleRoute as { DELETE?: (req: Request) => Promise<Response> }).DELETE!;
 const bulkSchedule = (await import("@/app/api/trainers/schedule/bulk/route")).PUT;
 const retry = (await import("@/app/api/payments/retry/route")).POST;
+const createBooking = (await import("@/app/api/bookings/route")).POST;
+const { getJakartaDayOfWeek, getTodayJakartaDateStr, parseJakartaDateTime } = await import("@/lib/timezone");
 
 const json = (body: unknown) =>
   new Request("http://test", { method: "POST", body: JSON.stringify(body) });
@@ -171,10 +175,65 @@ describe("booking cancel rules", () => {
     expect(refunded()).toBe(false);
   });
 
+  it("closes an unpaid booking's Midtrans orders and marks the cancel as the member's own", async () => {
+    booking(13, { status: "PENDING_PAYMENT" });
+    const res = await cancel();
+    expect(res.status).toBe(200);
+    expect(closeOpenBookingPayments).toHaveBeenCalledWith("booking-1", expect.any(Date));
+    expect(db.trainerBooking.updateMany).toHaveBeenCalledWith({
+      where: { id: "booking-1", status: "PENDING_PAYMENT" },
+      data: { status: "CANCELLED", holdExpiresAt: null },
+    });
+    expect(db.payment.updateMany).toHaveBeenCalledWith({
+      where: { trainerBookingId: "booking-1", status: "UNPAID" },
+      data: { status: "EXPIRED" },
+    });
+    expect(closeOpenBookingPayments.mock.invocationCallOrder[0]).toBeLessThan(
+      db.trainerBooking.updateMany.mock.invocationCallOrder[0]
+    );
+  });
+
   it("refuses someone who is neither member, trainer nor admin", async () => {
     actor.id = "stranger";
     booking(13);
     expect((await cancel()).status).toBe(403);
+  });
+});
+
+describe("booking create", () => {
+  const TRAINER = "11111111-1111-4111-8111-111111111111";
+  const day = getTodayJakartaDateStr(new Date(Date.now() + 2 * DAY));
+  const body = {
+    trainerId: TRAINER,
+    sessionStart: parseJakartaDateTime(day, "10:00").toISOString(),
+    sessionEnd: parseJakartaDateTime(day, "11:00").toISOString(),
+  };
+
+  beforeEach(() => {
+    actor.id = "member-1";
+    db.trainerProfile.findUnique.mockResolvedValue({
+      id: TRAINER,
+      userId: "trainer-user",
+      isAvailable: true,
+      hourlyRate: 100000,
+      user: { fullName: "Budi" },
+      schedules: [0, 1, 2, 3, 4, 5, 6].map((d) => ({ dayOfWeek: d, startTime: "06:00", endTime: "22:00" })),
+      timeOffs: [],
+    });
+  });
+
+  it("refuses a member who already has a session at that time, with any trainer", async () => {
+    db.trainerBooking.findFirst.mockResolvedValue({ trainer: { user: { fullName: "Andi" } } });
+    const res = await createBooking(json(body));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("Andi");
+    expect(db.trainerBooking.create).not.toHaveBeenCalled();
+    const where = db.trainerBooking.findFirst.mock.calls[0][0].where;
+    expect(where.memberId).toBe("member-1");
+    expect(where.trainerId).toBeUndefined();
+    expect(JSON.stringify(where)).toContain("holdExpiresAt");
+    // Locked first, so two tabs booking at once are checked one after the other.
+    expect(db.user.update.mock.invocationCallOrder[0]).toBeLessThan(db.trainerBooking.findFirst.mock.invocationCallOrder[0]);
   });
 });
 
@@ -232,6 +291,31 @@ describe("trainer schedule", () => {
     expect(db.$transaction).not.toHaveBeenCalled();
   });
 
+  it("refuses new hours that leave a paid or held session outside them", async () => {
+    const day = getTodayJakartaDateStr(new Date(Date.now() + 7 * DAY));
+    const dow = getJakartaDayOfWeek(day);
+    db.trainerBooking.findMany.mockResolvedValue([
+      {
+        trainerId: TRAINER,
+        sessionStart: parseJakartaDateTime(day, "09:00"),
+        sessionEnd: parseJakartaDateTime(day, "10:00"),
+        member: { fullName: "Sukiman" },
+      },
+    ]);
+    const put = (startTime: string) =>
+      putSchedule(json({ trainerId: TRAINER, schedules: [{ dayOfWeek: dow, startTime, endTime: "17:00" }] }));
+
+    const res = await put("13:00");
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("Sukiman");
+    expect(db.$transaction).not.toHaveBeenCalled();
+    const where = db.trainerBooking.findMany.mock.calls[0][0].where;
+    expect(JSON.stringify(where)).toContain("holdExpiresAt");
+    expect(where.sessionEnd.gt).toBeInstanceOf(Date);
+
+    expect((await put("08:00")).status).toBe(200);
+  });
+
   it("accepts back-to-back windows", async () => {
     const res = await putSchedule(
       json({
@@ -254,6 +338,19 @@ describe("bulk trainer schedule", () => {
   beforeEach(() => {
     actor.role = "ADMIN";
     db.trainerProfile.findMany.mockResolvedValue([{ id: A }, { id: B }]);
+    db.trainerBooking.findMany.mockResolvedValue([]);
+  });
+
+  it("refuses the whole batch when one trainer would lose a booked session", async () => {
+    const day = getTodayJakartaDateStr(new Date(Date.now() + 7 * DAY));
+    db.trainerBooking.findMany.mockResolvedValue([
+      { trainerId: B, sessionStart: parseJakartaDateTime(day, "09:00"), sessionEnd: parseJakartaDateTime(day, "10:00"), member: { fullName: "Sukiman" } },
+    ]);
+    const res = await bulkSchedule(
+      json({ trainers: [{ trainerId: A, schedules: [] }, { trainerId: B, schedules: [] }] })
+    );
+    expect(res.status).toBe(409);
+    expect(db.trainerSchedule.deleteMany).not.toHaveBeenCalled();
   });
 
   it("refuses a trainer", async () => {
@@ -308,6 +405,38 @@ describe("bulk trainer schedule", () => {
 });
 
 describe("payment retry", () => {
+  const MIN = 60_000;
+  const BOOKING_ID = "8b6c0d1e-1111-4222-8333-444455556666";
+  const pendingBooking = (createdMinutesAgo: number) =>
+    db.trainerBooking.findFirst.mockResolvedValue({
+      id: BOOKING_ID,
+      status: "PENDING_PAYMENT",
+      createdAt: new Date(Date.now() - createdMinutesAgo * MIN),
+      holdExpiresAt: new Date(Date.now() + 2 * MIN),
+      sessionStart: new Date(Date.now() + DAY),
+      sessionEnd: new Date(Date.now() + DAY + 60 * MIN),
+      snapshotHourlyRate: 100000,
+      trainer: { user: { fullName: "Budi" } },
+    });
+  const retryBooking = () => retry(json({ referenceType: "TRAINER_BOOKING", referenceId: BOOKING_ID }));
+
+  it("does not stretch the hold when it only reopens the same payment page", async () => {
+    pendingBooking(13);
+    db.payment.findFirst.mockResolvedValue({ orderId: "TRB-1", checkoutUrl: "https://pay.example/TRB-1", expiresAt: new Date(Date.now() + 2 * MIN) });
+    await retryBooking();
+    expect(db.trainerBooking.update).not.toHaveBeenCalled();
+  });
+
+  it("gives a new payment a fresh hold, but never past 30 minutes after booking", async () => {
+    pendingBooking(20);
+    db.payment.findFirst.mockResolvedValue(null);
+    db.payment.create.mockResolvedValue({ id: "pay-2", orderId: "TRB-2", expiresAt: new Date(Date.now() + 15 * MIN) });
+    await retryBooking();
+    const hold: Date = db.trainerBooking.update.mock.calls[0][0].data.holdExpiresAt;
+    expect(Math.abs(hold.getTime() - (Date.now() + 10 * MIN))).toBeLessThan(2000);
+    expect(db.payment.create.mock.invocationCallOrder[0]).toBeLessThan(db.trainerBooking.update.mock.invocationCallOrder[0]);
+  });
+
   it("reopens the still-open payment page instead of creating a second order", async () => {
     db.userMembership.findFirst.mockResolvedValue({
       status: "PENDING",

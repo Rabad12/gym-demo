@@ -64,11 +64,9 @@ export async function confirmCash(opts: { paymentId: string; adminId: string; no
     include: { userMembership: true, user: { select: { deletedAt: true } } },
   });
   if (!payment) throw new ClientError("Permintaan tidak ditemukan.", 404);
+  if (payment.user.deletedAt) throw new ClientError("Akun member ini sudah dihapus. Jangan terima uangnya.", 409);
   if (payment.paymentMethod !== "CASH" || payment.status !== "UNPAID") {
     throw new ClientError("Permintaan tunai ini sudah tidak aktif.", 409);
-  }
-  if (payment.user.deletedAt) {
-    throw new ClientError("Akun member ini sudah dihapus. Jangan terima uangnya.", 409);
   }
   if (!payment.expiresAt || payment.expiresAt <= now) {
     throw new ClientError(`Permintaan tunai sudah lewat ${CASH_REQUEST_MINUTES} menit. Minta member mengajukan lagi.`, 409);

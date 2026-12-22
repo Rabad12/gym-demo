@@ -175,6 +175,7 @@ describe("admin handles a cash request", () => {
     ["no longer unpaid", { status: "EXPIRED" }],
     ["an online payment", { paymentMethod: "qris" }],
     ["for a membership that is already active", { userMembership: { status: "ACTIVE" } }],
+    ["from an account that was deleted", { user: { deletedAt: new Date() } }],
   ])("refuses a request that is %s", async (_, over) => {
     db.payment.findUnique.mockResolvedValue(cashPayment(over));
 
@@ -222,7 +223,7 @@ describe("admin handles a cash request", () => {
     await listOpenCashRequests(now);
 
     expect(db.payment.findMany.mock.calls[0][0]).toMatchObject({
-      where: { paymentMethod: "CASH", status: "UNPAID", expiresAt: { gt: now }, userMembership: { status: "PENDING" } },
+      where: { paymentMethod: "CASH", status: "UNPAID", expiresAt: { gt: now }, userMembership: { status: "PENDING" }, user: { deletedAt: null } },
       orderBy: { createdAt: "asc" },
     });
   });

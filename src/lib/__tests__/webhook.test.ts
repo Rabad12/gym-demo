@@ -34,7 +34,10 @@ function bookingPayment(status: string) {
     trainerBooking: {
       id: "booking-1",
       trainerId: "trainer-1",
+      memberId: "user-1",
       status,
+      // Set when the hold ran out on its own; cleared when the member cancelled.
+      holdExpiresAt: new Date(Date.now() - 60_000),
       sessionStart: new Date(Date.now() + 86_400_000),
       sessionEnd: new Date(Date.now() + 90_000_000),
     },
@@ -86,6 +89,32 @@ describe("processPaymentWebhook (PRD Epic 4)", () => {
 
     expect(tx.trainerBooking.update).not.toHaveBeenCalled();
     expect(tx.payment.update).toHaveBeenCalledWith({ where: { id: "pay-1" }, data: { status: "REFUND_NEEDED" } });
+  });
+
+  it("refunds instead of reviving a booking the member cancelled", async () => {
+    const payment = bookingPayment("CANCELLED");
+    tx.payment.findUnique.mockResolvedValue({
+      ...payment,
+      trainerBooking: { ...payment.trainerBooking, holdExpiresAt: null },
+    });
+    tx.trainerBooking.findFirst.mockResolvedValue(null);
+
+    await processPaymentWebhook(paidEvent);
+
+    expect(tx.trainerBooking.update).not.toHaveBeenCalled();
+    expect(tx.payment.update).toHaveBeenCalledWith({ where: { id: "pay-1" }, data: { status: "REFUND_NEEDED" } });
+  });
+
+  it("looks for clashes with the member's other sessions too before reviving", async () => {
+    tx.payment.findUnique.mockResolvedValue(bookingPayment("CANCELLED"));
+    tx.trainerBooking.findFirst.mockResolvedValue(null);
+
+    await processPaymentWebhook(paidEvent);
+
+    expect(tx.trainerBooking.findFirst.mock.calls[0][0].where.OR).toEqual([
+      { trainerId: "trainer-1" },
+      { memberId: "user-1" },
+    ]);
   });
 
   it("does not reset dates when a second payment arrives for an active membership", async () => {

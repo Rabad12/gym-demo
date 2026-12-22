@@ -124,10 +124,11 @@ describe("membership checkout", () => {
 });
 
 describe("payment retry for a trainer booking", () => {
-  it("paying again gives the booking's hold a fresh 15 minutes", async () => {
+  it("a new payment gives a recent booking's hold a fresh 15 minutes", async () => {
     const now = Date.now();
     db.trainerBooking.findFirst.mockResolvedValue({
       status: "PENDING_PAYMENT",
+      createdAt: new Date(now - 5 * MIN),
       holdExpiresAt: new Date(now + 5 * MIN),
       sessionStart: new Date(now + 86_400_000),
       sessionEnd: new Date(now + 86_400_000 + 60 * MIN),
@@ -158,12 +159,12 @@ describe("cron expiry", () => {
     expect(db.payment.updateMany).not.toHaveBeenCalled();
   });
 
-  it("leaves a pending membership alone while its cash request is open", async () => {
+  it("leaves a pending membership alone while any of its payments is still open, cash or online", async () => {
     await cron(new Request("http://test", { headers: { authorization: "Bearer s3cret" } }));
 
     const pending = db.userMembership.updateMany.mock.calls.find(([arg]) => arg.where.status === "PENDING")![0];
     expect(pending.where.payments).toEqual({
-      none: { paymentMethod: "CASH", status: "UNPAID", expiresAt: { gt: expect.any(Date) } },
+      none: { status: "UNPAID", expiresAt: { gt: expect.any(Date) } },
     });
   });
 

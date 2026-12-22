@@ -4,6 +4,7 @@ import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
 import { validateBookingAgainstSchedule } from "@/lib/booking";
 import { BOOKING_HOLD_MINUTES } from "@/lib/env";
+import { ClientError } from "@/lib/errors";
 import { newOrderId, openCheckout } from "@/lib/payment/checkout";
 import { prisma } from "@/lib/prisma";
 
@@ -79,6 +80,22 @@ export async function POST(req: Request) {
         },
         data: { status: "CANCELLED" },
       });
+
+      // The DB constraint only stops two members on one trainer. One member on two trainers at
+      // the same time is checked here; the lock makes two tabs booking at once wait for each other.
+      await tx.user.update({ where: { id: member.id }, data: { updatedAt: now } });
+      const ownClash = await tx.trainerBooking.findFirst({
+        where: {
+          memberId: member.id,
+          sessionStart: { lt: sessionEnd },
+          sessionEnd: { gt: sessionStart },
+          OR: [{ status: "CONFIRMED" }, { status: "PENDING_PAYMENT", holdExpiresAt: { gt: now } }],
+        },
+        select: { trainer: { select: { user: { select: { fullName: true } } } } },
+      });
+      if (ownClash) {
+        throw new ClientError(`Kamu sudah punya sesi dengan ${ownClash.trainer.user.fullName} di jam itu.`, 409);
+      }
 
       const createdBooking = await tx.trainerBooking.create({
         data: {
