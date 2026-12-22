@@ -101,4 +101,21 @@ describe("POST /api/payments/sync", () => {
     expect(findUnique).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("answers final statuses from the database and rate-limits repeated gateway checks", async () => {
+    findUnique.mockResolvedValue({ userId: "user-1", paymentMethod: "gopay", status: "PAID" });
+    const done = await sync({ orderId: "MEM-DONE" });
+    expect(await done.json()).toEqual({ status: "PAID" });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    findUnique.mockResolvedValue({ userId: "user-1", paymentMethod: "gopay", status: "UNPAID" });
+    midtransSays(200, { order_id: "MEM-SPAM", status_code: "201", transaction_status: "pending" });
+    for (let i = 0; i < 30; i++) {
+      fetchMock.mockResolvedValueOnce(
+        new Response(JSON.stringify({ order_id: "MEM-SPAM", status_code: "201", transaction_status: "pending" }), { status: 200 })
+      );
+      expect((await sync({ orderId: "MEM-SPAM" })).status).toBe(200);
+    }
+    expect((await sync({ orderId: "MEM-SPAM" })).status).toBe(429);
+  });
 });

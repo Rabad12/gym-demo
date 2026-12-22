@@ -33,14 +33,13 @@ export default function LoginPage() {
         return;
       }
 
-      await fetch("/api/auth/sync", { method: "POST" });
-
-      // Setiap role langsung ke halaman kerjanya.
-      const me = await fetch("/api/auth/me")
+      // The sync response already carries the user's role, so no second request is needed.
+      const synced = await fetch("/api/auth/sync", { method: "POST" })
         .then((r) => (r.ok ? (r.json() as Promise<{ user?: { role?: string } }>) : null))
         .catch(() => null);
 
-      const role = me?.user?.role;
+      // Setiap role langsung ke halaman kerjanya.
+      const role = synced?.user?.role;
       router.push(role === "ADMIN" ? "/admin" : role === "TRAINER" ? "/trainer" : "/dashboard");
       router.refresh();
     } catch (err) {

@@ -1,5 +1,7 @@
 import type { PaymentStatus } from "@prisma/client";
 
+export const DONE_PAYMENT_STATUSES = ["PAID", "REFUND_NEEDED", "REFUNDED"] as const;
+
 export interface CreateGatewayCheckoutInput {
   orderId: string;
   amount: number;

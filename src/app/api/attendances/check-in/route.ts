@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth";
 import { isMembershipCurrentlyActive } from "@/lib/membership";
 import { prisma } from "@/lib/prisma";
 import { verifyAttendanceQrToken } from "@/lib/qr";
+import { resolveManualCode } from "@/lib/qr-code";
 import { findTodayCheckIn } from "@/lib/attendance";
 import { formatJakartaTime } from "@/lib/timezone";
 
@@ -18,7 +19,8 @@ export async function POST(req: Request) {
     const scanner = await requireRole([Role.ADMIN]);
     const { token } = checkInSchema.parse(await req.json());
 
-    const verified = await verifyAttendanceQrToken(token);
+    // A typed 10-character code stands for a QR token; anything else is checked as the token itself.
+    const verified = await verifyAttendanceQrToken(resolveManualCode(token) ?? token);
     if (!verified.ok) {
       return NextResponse.json(
         {

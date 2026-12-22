@@ -18,7 +18,7 @@ export function parseJakartaDateTime(dateStr: string, timeStr: string): Date {
   }
   const iso = `${dateStr}T${timeStr}:00+07:00`;
   const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
+  if (Number.isNaN(parsed.getTime()) || getTodayJakartaDateStr(parsed) !== dateStr) {
     throw new ClientError("Tanggal tidak valid.");
   }
   return parsed;

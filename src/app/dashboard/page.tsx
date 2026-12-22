@@ -139,13 +139,15 @@ export default async function DashboardPage({
     now,
   });
 
-  // Orders the member is still paying for. The page keeps checking them until one is paid.
+  // Orders the member is still paying for. Expired orders stop polling even before the daily cron runs.
+  const isUnpaidOpen = (p: { status: string; expiresAt: Date | null } | undefined) =>
+    p?.status === "UNPAID" && p.expiresAt !== null && p.expiresAt > now;
   const openOrderIds = [
     ...memberships
-      .filter((m) => m.status === "PENDING" && m.payments[0]?.status === "UNPAID")
+      .filter((m) => m.status === "PENDING" && isUnpaidOpen(m.payments[0]))
       .map((m) => m.payments[0].orderId),
     ...watchedBookings
-      .filter((b) => b.status === "PENDING_PAYMENT" && b.payments[0]?.status === "UNPAID")
+      .filter((b) => b.status === "PENDING_PAYMENT" && isUnpaidOpen(b.payments[0]))
       .map((b) => b.payments[0].orderId),
   ];
   const recentPaidOrderIds = recentlyPaidOrderIds(

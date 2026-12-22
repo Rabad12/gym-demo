@@ -26,6 +26,14 @@ export function handleApiError(err: unknown): NextResponse {
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
     return NextResponse.json({ error: "Data tidak ditemukan." }, { status: 404 });
   }
+  // An id that is not a UUID cannot match any row (Prisma P2023), so it is "not found", not a server error.
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2023") {
+    return NextResponse.json({ error: "Data tidak ditemukan." }, { status: 404 });
+  }
+  // A body that is not valid JSON comes from the client.
+  if (err instanceof SyntaxError) {
+    return NextResponse.json({ error: "Data yang dikirim tidak valid." }, { status: 400 });
+  }
   // PostgreSQL exclusion constraint violation (23P01) -> slot conflict
   if (err instanceof Error && (err.message.includes("trainer_bookings_no_overlap_excl") || err.message.includes("23P01"))) {
     return NextResponse.json(

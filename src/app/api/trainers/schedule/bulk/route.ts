@@ -5,22 +5,14 @@ import { handleApiError } from "@/lib/api-response";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { scheduleProblem } from "@/lib/schedule-rules";
-import { assertBookingsFitSchedules } from "@/lib/trainer-schedule";
-
-const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+import { assertBookingsFitSchedules, schedulesSchema } from "@/lib/trainer-schedule";
 
 const bulkSchema = z.object({
   trainers: z
     .array(
       z.object({
         trainerId: z.string().uuid(),
-        schedules: z.array(
-          z.object({
-            dayOfWeek: z.number().int().min(0).max(6),
-            startTime: timeSchema,
-            endTime: timeSchema,
-          })
-        ),
+        schedules: schedulesSchema,
       })
     )
     .min(1)

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
 import type { ScheduleWindow } from "@/lib/booking";
 import { BOOKING_MAX_DAYS, GYM_TIMEZONE } from "@/lib/env";
+import { WEEK_ORDER } from "@/lib/schedule-shift";
 import { formatJakartaDateTime, formatJakartaTime, parseJakartaDateTime } from "@/lib/timezone";
 import {
   DAY_NAMES,
@@ -27,9 +28,6 @@ const dayLabel = new Intl.DateTimeFormat("id-ID", {
   day: "numeric",
   month: "short",
 });
-
-// Monday first, the way the gym week reads.
-const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export function TrainerWorkspace({
   nowIso,

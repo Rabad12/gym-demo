@@ -9,7 +9,7 @@ import { isRefundableCancel, lastBookableDate } from "@/lib/booking";
 import { BOOKING_MAX_DAYS, BOOKING_MIN_LEAD_HOURS, CANCEL_REFUND_HOURS } from "@/lib/env";
 import { CheckPaymentButton } from "@/components/dashboard/CheckPaymentButton";
 import { PaymentMethodCard } from "@/components/dashboard/PaymentMethodCard";
-import { openPayment, snapOutcomeMessage } from "@/lib/payment/snap";
+import { canEmbedSnap, openPayment, snapOutcomeMessage, snapTokenForCheckout } from "@/lib/payment/snap";
 import { formatJakartaDateTime, getTodayJakartaDateStr } from "@/lib/timezone";
 import { formatRupiah } from "@/lib/utils";
 
@@ -69,6 +69,7 @@ export function TrainerBookingSection({
   const [slots, setSlots] = useState<SlotOption[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<SlotOption | null>(null);
   const [notes, setNotes] = useState<string>("");
+  const [embedToken, setEmbedToken] = useState<string | null>(null);
   const [loadedKey, setLoadedKey] = useState<string>("");
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{
@@ -92,6 +93,7 @@ export function TrainerBookingSection({
   function openBooking(id: string) {
     setTrainerId(id);
     setSelectedSlot(null);
+    setEmbedToken(null);
     dialogRef.current?.showModal();
   }
 
@@ -142,20 +144,27 @@ export function TrainerBookingSection({
         throw new Error(data.error ?? "Gagal memesan sesi trainer.");
       }
 
-      setFeedback({
-        type: "info",
-        text: `Slot dikunci selama 15 menit (${data.payment.orderId}). Selesaikan pembayaran untuk konfirmasi.`,
-        orderId: data.payment.orderId,
-        gateway: data.checkout?.gateway,
-      });
-      setSelectedSlot(null);
       setNotes("");
-      dialogRef.current?.close(); // before Snap opens: an open dialog would cover the popup
-      openPayment(data.checkout, (outcome) => {
-        setFeedback({ type: outcome === "error" ? "error" : "info", text: snapOutcomeMessage(outcome) });
-        if (outcome === "success" || outcome === "pending") router.refresh();
-      });
-      router.refresh();
+      const token = snapTokenForCheckout(data.checkout);
+      if (token && canEmbedSnap()) {
+        // Keep the dialog open and defer refresh until Midtrans calls back.
+        setEmbedToken(token);
+      } else {
+        setFeedback({
+          type: "info",
+          text: `Slot dikunci selama 15 menit (${data.payment.orderId}). Selesaikan pembayaran untuk konfirmasi.`,
+          orderId: data.payment.orderId,
+          gateway: data.checkout?.gateway,
+        });
+        setSelectedSlot(null);
+        setEmbedToken(null);
+        dialogRef.current?.close(); // before Snap popup opens: an open dialog would cover it
+        openPayment(data.checkout, (outcome) => {
+          setFeedback({ type: outcome === "error" ? "error" : "info", text: snapOutcomeMessage(outcome) });
+          if (outcome === "success" || outcome === "pending") router.refresh();
+        });
+        router.refresh();
+      }
     } catch (err) {
       setFeedback({
         type: "error",
@@ -314,6 +323,14 @@ export function TrainerBookingSection({
       <dialog
         ref={dialogRef}
         aria-labelledby="booking-dialog-title"
+        onClose={() => {
+          if (embedToken) {
+            window.snap?.hide?.();
+            setEmbedToken(null);
+            setSelectedSlot(null);
+            router.refresh();
+          }
+        }}
         className="m-auto w-[min(92vw,40rem)] rounded-2xl border border-slate-200 bg-white p-0 shadow-xl backdrop:bg-slate-950/60"
       >
         <div className="p-6">
@@ -344,6 +361,7 @@ export function TrainerBookingSection({
               <Label htmlFor="booking-trainer">Pilih Personal Trainer</Label>
               <select
                 id="booking-trainer"
+                disabled={Boolean(embedToken)}
                 value={trainerId}
                 onChange={(e) => {
                   setTrainerId(e.target.value);
@@ -364,6 +382,7 @@ export function TrainerBookingSection({
               <Input
                 id="booking-date"
                 type="date"
+                disabled={Boolean(embedToken)}
                 min={getTodayJakartaDateStr()}
                 max={lastBookableDate()}
                 value={dateStr}
@@ -394,6 +413,7 @@ export function TrainerBookingSection({
                       key={slot.startIso}
                       type="button"
                       aria-pressed={isSelected}
+                      disabled={Boolean(embedToken)}
                       onClick={() => setSelectedSlot(slot)}
                       className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                         isSelected
@@ -415,6 +435,7 @@ export function TrainerBookingSection({
             <Input
               id="booking-notes"
               type="text"
+              disabled={Boolean(embedToken)}
               maxLength={300}
               placeholder="Contoh: Fokus upper body & koreksi teknik squat"
               value={notes}
@@ -439,6 +460,24 @@ export function TrainerBookingSection({
               price={activeTrainer.hourlyRate}
               busy={submitting}
               onOnline={() => void handleBook()}
+              embedToken={embedToken}
+              onEmbedOutcome={(outcome) => {
+                setFeedback({ type: outcome === "error" ? "error" : "info", text: snapOutcomeMessage(outcome) });
+                if (outcome === "close" || outcome === "error") {
+                  window.snap?.hide?.();
+                  setEmbedToken(null);
+                  setSelectedSlot(null);
+                  router.refresh();
+                }
+                if (outcome === "success" || outcome === "pending") router.refresh();
+              }}
+              onCloseEmbed={() => {
+                window.snap?.hide?.();
+                setEmbedToken(null);
+                setSelectedSlot(null);
+                dialogRef.current?.close();
+                router.refresh();
+              }}
             />
           ) : (
             <Button disabled className="w-full sm:w-auto">

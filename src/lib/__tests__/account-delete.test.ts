@@ -25,7 +25,8 @@ describe("delete own account", () => {
   it.each([
     ["an active membership", () => db.userMembership.findFirst.mockResolvedValue({ id: "m" })],
     ["an upcoming session", () => db.trainerBooking.findFirst.mockResolvedValue({ id: "b" })],
-    ["an open payment or cash request", () => db.payment.findFirst.mockResolvedValue({ id: "p" })],
+    ["an open payment or cash request", () => db.payment.findFirst.mockResolvedValue({ id: "p", status: "UNPAID" })],
+    ["a pending refund", () => db.payment.findFirst.mockResolvedValue({ id: "p", status: "REFUND_NEEDED" })],
   ])("is refused while the member still has %s", async (_, arrange) => {
     arrange();
     const res = await DELETE();
@@ -34,11 +35,14 @@ describe("delete own account", () => {
     expect(db.user.update).not.toHaveBeenCalled();
   });
 
-  it("only counts what still matters: unexpired, unpaid, upcoming", async () => {
+  it("only counts what still matters: unexpired, unpaid, refund-needed, upcoming", async () => {
     await DELETE();
     expect(db.userMembership.findFirst.mock.calls[0][0].where).toMatchObject({ userId: "member-1", status: "ACTIVE" });
     expect(db.userMembership.findFirst.mock.calls[0][0].where.endDate.gt).toBeInstanceOf(Date);
-    expect(db.payment.findFirst.mock.calls[0][0].where).toMatchObject({ userId: "member-1", status: "UNPAID" });
+    expect(db.payment.findFirst.mock.calls[0][0].where).toMatchObject({
+      userId: "member-1",
+      OR: [{ status: "UNPAID", expiresAt: { gt: expect.any(Date) } }, { status: "REFUND_NEEDED" }],
+    });
     expect(JSON.stringify(db.trainerBooking.findFirst.mock.calls[0][0].where)).toContain("holdExpiresAt");
   });
 

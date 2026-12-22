@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { validateBookingAgainstSchedule } from "@/lib/booking";
 import { BOOKING_HOLD_MINUTES } from "@/lib/env";
 import { ClientError } from "@/lib/errors";
-import { newOrderId, openCheckout } from "@/lib/payment/checkout";
+import { newOrderId, openCheckout, publicPayment } from "@/lib/payment/checkout";
 import { prisma } from "@/lib/prisma";
 
 const createBookingSchema = z.object({
@@ -145,7 +145,7 @@ export async function POST(req: Request) {
         ]),
     });
 
-    return NextResponse.json({ booking, payment, checkout }, { status: 201 });
+    return NextResponse.json({ booking, payment: publicPayment(payment), checkout }, { status: 201 });
   } catch (err) {
     return handleApiError(err);
   }

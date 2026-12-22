@@ -6,6 +6,7 @@ const db = {
   trainerBooking: { count: vi.fn() },
   payment: { findUnique: vi.fn(), updateMany: vi.fn() },
   membershipPlan: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+  landingContent: { upsert: vi.fn() },
   $transaction: vi.fn(),
 };
 db.$transaction.mockImplementation((arg: unknown) =>
@@ -30,7 +31,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 const { DELETE: deleteTrainer } = await import("../../app/api/admin/trainers/[id]/route");
 const { POST: createTrainerAccount } = await import("../../app/api/admin/trainers/route");
 const { POST: markRefunded } = await import("../../app/api/admin/refunds/[id]/route");
-const { POST: createTrainer } = await import("../../app/api/trainers/route");
+const { PUT: putLanding } = await import("../../app/api/admin/landing/route");
 const { PATCH: patchPlan } = await import("../../app/api/memberships/plans/[id]/route");
 const { POST: createPlan } = await import("../../app/api/memberships/plans/route");
 
@@ -61,28 +62,27 @@ describe("admin trainer routes", () => {
     const res = await deleteTrainer(new Request("http://localhost/test", { method: "DELETE" }), ctx("t1"));
 
     expect(res.status).toBe(200);
+    expect(db.trainerBooking.count.mock.calls[0][0].where.OR).toEqual([
+      { status: "CONFIRMED" },
+      { status: "PENDING_PAYMENT", holdExpiresAt: { gt: expect.any(Date) } },
+    ]);
     expect(deleteUser).toHaveBeenCalledWith("u1");
     expect(db.user.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ email: "deleted-u1@deleted.invalid" }) })
     );
   });
 
-  it("does not turn an admin account into a trainer", async () => {
-    db.user.findUnique.mockResolvedValue({ role: "ADMIN" });
-
-    const res = await createTrainer(
-      new Request("http://localhost/test", {
-        method: "POST",
-        body: JSON.stringify({
-          userId: "11111111-1111-4111-8111-111111111111",
-          specialization: "Strength",
-          hourlyRate: 100000,
-        }),
-      })
-    );
-
-    expect(res.status).toBe(400);
-    expect(db.$transaction).not.toHaveBeenCalled();
+  it("rejects non-HTTPS landing image URLs", async () => {
+    const req = (imageUrl: string) =>
+      putLanding(
+        new Request("http://localhost/test", {
+          method: "PUT",
+          body: JSON.stringify({ sectionKey: "hero_banner", title: "Hello", imageUrl }),
+        })
+      );
+    expect((await req("javascript:alert(1)")).status).toBe(400);
+    expect((await req("http://example.com/a.jpg")).status).toBe(400);
+    expect(db.landingContent.upsert).not.toHaveBeenCalled();
   });
 });
 

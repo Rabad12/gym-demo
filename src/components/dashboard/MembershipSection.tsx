@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Badge, Button, Card } from "@/components/ui/primitives";
 import { CheckPaymentButton } from "@/components/dashboard/CheckPaymentButton";
 import { PaymentMethodCard } from "@/components/dashboard/PaymentMethodCard";
-import { openPayment, snapOutcomeMessage, type SnapOutcome } from "@/lib/payment/snap";
+import { canEmbedSnap, openPayment, snapOutcomeMessage, snapTokenForCheckout, type SnapOutcome } from "@/lib/payment/snap";
 import { formatJakartaDateTime, formatJakartaTime } from "@/lib/timezone";
 import { formatRupiah } from "@/lib/utils";
 
@@ -55,9 +55,15 @@ export function MembershipSection({
     gateway?: string;
   } | null>(null);
   const [payingPlanId, setPayingPlanId] = useState<string | null>(null);
+  const [embedToken, setEmbedToken] = useState<string | null>(null);
 
   function handleOutcome(outcome: SnapOutcome) {
     setFeedback({ type: outcome === "error" ? "error" : "info", text: snapOutcomeMessage(outcome) });
+    if (outcome === "close" || outcome === "error") {
+      window.snap?.hide?.();
+      setEmbedToken(null);
+      router.refresh();
+    }
     if (outcome === "success" || outcome === "pending") router.refresh();
   }
 
@@ -100,16 +106,23 @@ export function MembershipSection({
       if (!res.ok) {
         throw new Error(data.error ?? "Gagal membuat transaksi membership.");
       }
-      setPayingPlanId(null);
 
-      setFeedback({
-        type: "info",
-        text: `Transaksi ${data.payment.orderId} berhasil dibuat (${formatRupiah(data.payment.amount)}).`,
-        orderId: data.payment.orderId,
-        gateway: data.checkout?.gateway,
-      });
-      openPayment(data.checkout, handleOutcome);
-      router.refresh();
+      const token = snapTokenForCheckout(data.checkout);
+      if (token && canEmbedSnap()) {
+        // Keep the card mounted and skip refresh/banner shift until Midtrans calls back.
+        setEmbedToken(token);
+      } else {
+        setFeedback({
+          type: "info",
+          text: `Transaksi ${data.payment.orderId} berhasil dibuat (${formatRupiah(data.payment.amount)}).`,
+          orderId: data.payment.orderId,
+          gateway: data.checkout?.gateway,
+        });
+        setPayingPlanId(null);
+        setEmbedToken(null);
+        openPayment(data.checkout, handleOutcome);
+        router.refresh();
+      }
     } catch (err) {
       setFeedback({
         type: "error",
@@ -237,7 +250,11 @@ export function MembershipSection({
                   className="mt-4 w-full"
                   disabled={busyId === plan.id}
                   aria-expanded={payingPlanId === plan.id}
-                  onClick={() => setPayingPlanId(payingPlanId === plan.id ? null : plan.id)}
+                  onClick={() => {
+                    if (embedToken) window.snap?.hide?.();
+                    setEmbedToken(null);
+                    setPayingPlanId(payingPlanId === plan.id ? null : plan.id);
+                  }}
                 >
                   Bayar Paket
                 </Button>
@@ -252,6 +269,14 @@ export function MembershipSection({
                     busy={busyId === plan.id}
                     onOnline={() => void handleCheckout(plan.id)}
                     onCash={() => void requestCash(plan.id, { planId: plan.id })}
+                    embedToken={embedToken}
+                    onEmbedOutcome={handleOutcome}
+                    onCloseEmbed={() => {
+                      window.snap?.hide?.();
+                      setEmbedToken(null);
+                      setPayingPlanId(null);
+                      router.refresh();
+                    }}
                   />
                 </div>
               )}
@@ -340,7 +365,16 @@ export function MembershipSection({
                     >
                       Bayar Ulang
                     </Button>
-                    {m.latestPayment?.onlineOpenUntil ? (
+                    {!m.latestPayment?.onlineOpenUntil && (
+                      <Button
+                        variant="outline"
+                        disabled={busyId === m.id}
+                        onClick={() => void requestCash(m.id, { userMembershipId: m.id })}
+                      >
+                        Bayar tunai di tempat
+                      </Button>
+                    )}
+                    {m.latestPayment && !m.latestPayment.isCash && (
                       <Button
                         variant="outline"
                         disabled={busyId === m.id}
@@ -349,19 +383,11 @@ export function MembershipSection({
                             m.id,
                             `/api/memberships/checkout/${m.latestPayment!.id}`,
                             { method: "DELETE" },
-                            "Pembayaran online dibatalkan. Sekarang kamu bisa bayar tunai di tempat."
+                            "Pesanan membership dibatalkan."
                           )
                         }
                       >
-                        Batalkan pembayaran
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        disabled={busyId === m.id}
-                        onClick={() => void requestCash(m.id, { userMembershipId: m.id })}
-                      >
-                        Bayar tunai di tempat
+                        {m.latestPayment.onlineOpenUntil ? "Batalkan pembayaran" : "Batalkan pesanan"}
                       </Button>
                     )}
                   </div>

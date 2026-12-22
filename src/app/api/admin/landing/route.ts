@@ -9,7 +9,13 @@ const landingSchema = z.object({
   sectionKey: z.string().min(2).max(80),
   title: z.string().min(2).max(200),
   subtitle: z.string().max(1000).optional().nullable(),
-  imageUrl: z.string().url().optional().nullable().or(z.literal("")),
+  imageUrl: z
+    .string()
+    .url()
+    .refine((u) => new URL(u).protocol === "https:", "URL gambar harus diawali https://")
+    .optional()
+    .nullable()
+    .or(z.literal("")),
   isPublished: z.boolean().default(true),
 });
 

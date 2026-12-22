@@ -72,4 +72,20 @@ describe("Midtrans webhook trusts the status API, not the body", () => {
     expect(res.status).toBe(404);
     expect(processPaymentWebhook).not.toHaveBeenCalled();
   });
+
+  it("skips Midtrans for already-final orders and rate-limits repeated hits", async () => {
+    findUnique.mockResolvedValueOnce({ id: "pay-done", status: "PAID" });
+    const done = await notify({ order_id: "ORD-DONE" });
+    expect(await done.json()).toMatchObject({ alreadyProcessed: true, status: "PAID" });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    findUnique.mockResolvedValue({ id: "pay-spam", status: "UNPAID" });
+    for (let i = 0; i < 10; i++) {
+      fetchMock.mockResolvedValueOnce(
+        new Response(JSON.stringify({ order_id: "ORD-SPAM", status_code: "201", transaction_status: "pending" }), { status: 200 })
+      );
+      expect((await notify({ order_id: "ORD-SPAM" })).status).toBe(200);
+    }
+    expect((await notify({ order_id: "ORD-SPAM" })).status).toBe(429);
+  });
 });

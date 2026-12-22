@@ -213,10 +213,10 @@ export function QrScannerPanel({
 
         <Card className="space-y-3 p-4">
           <h2 className="text-base font-bold text-slate-900">
-            Verifikasi Manual Token JWT
+            Verifikasi Manual Kode
           </h2>
           <p className="text-sm text-slate-600">
-            Alternatif aksesibel jika perangkat tidak memiliki kamera atau untuk pengujian cepat token QR 60 detik.
+            Alternatif jika perangkat tidak punya kamera atau kamera tidak bisa membaca QR. Masukkan kode 10 karakter dari kartu QR member; kode berlaku 60 detik.
           </p>
           <form
             onSubmit={(e) => {
@@ -226,12 +226,12 @@ export function QrScannerPanel({
             className="space-y-4"
           >
             <div>
-              <Label htmlFor="manual-qr-token">Token QR Member</Label>
+              <Label htmlFor="manual-qr-token">Kode QR Member</Label>
               <Input
                 id="manual-qr-token"
                 type="text"
                 required
-                placeholder="Tempel token JWT dari Kartu QR Member..."
+                placeholder="Masukkan kode dari Kartu QR Member..."
                 value={manualToken}
                 onChange={(e) => setManualToken(e.target.value)}
               />

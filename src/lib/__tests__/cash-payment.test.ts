@@ -166,7 +166,8 @@ describe("admin handles a cash request", () => {
         mappedStatus: "PAID",
         grossAmount: 300000,
         rawPayload: expect.objectContaining({ source: "cash", confirmedBy: "user-1" }),
-      })
+      }),
+      { requireUnpaid: true }
     );
   });
 

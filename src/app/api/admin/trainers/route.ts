@@ -5,15 +5,8 @@ import { handleApiError } from "@/lib/api-response";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { MAX_PHOTO_BYTES, PHOTO_BUCKET, PHOTO_EXTENSIONS } from "@/lib/trainer-photo";
 import { parseSchedulesField } from "@/lib/trainer-schedule";
-
-const PHOTO_BUCKET = "trainer-photos";
-const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
-const PHOTO_EXTENSIONS: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
 
 const createTrainerSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
@@ -21,7 +14,7 @@ const createTrainerSchema = z.object({
   password: z.string().min(6).max(72),
   specialization: z.string().trim().min(2).max(150),
   bio: z.string().trim().max(1500).optional(),
-  hourlyRate: z.coerce.number().positive(),
+  hourlyRate: z.coerce.number().int("Tarif harus rupiah bulat, tanpa desimal.").positive(),
 });
 
 // Admin membuat akun trainer: akun Supabase Auth + foto + profil trainer.
@@ -80,12 +73,15 @@ export async function POST(req: Request) {
     const userId = created.user.id;
     const photoPath = `${userId}.${ext}`;
 
-    // Bucket dibuat otomatis jika belum ada; error "sudah ada" diabaikan.
-    await admin.storage.createBucket(PHOTO_BUCKET, { public: true });
-
-    const { error: uploadError } = await admin.storage
-      .from(PHOTO_BUCKET)
-      .upload(photoPath, photo, { contentType: photo.type, upsert: true });
+    const uploadPhoto = () =>
+      admin.storage.from(PHOTO_BUCKET).upload(photoPath, photo, { contentType: photo.type, upsert: true });
+    let { error: uploadError } = await uploadPhoto();
+    // Only the first upload to a missing bucket creates it; any other bucket error is a real failure.
+    if (uploadError && /bucket not found/i.test(uploadError.message)) {
+      const { error: bucketError } = await admin.storage.createBucket(PHOTO_BUCKET, { public: true });
+      if (bucketError && !/already exists/i.test(bucketError.message)) uploadError = bucketError;
+      else ({ error: uploadError } = await uploadPhoto());
+    }
     if (uploadError) {
       await admin.auth.admin.deleteUser(userId);
       return NextResponse.json(

@@ -431,7 +431,14 @@ describe("payment retry", () => {
     pendingBooking(20);
     db.payment.findFirst.mockResolvedValue(null);
     db.payment.create.mockResolvedValue({ id: "pay-2", orderId: "TRB-2", expiresAt: new Date(Date.now() + 15 * MIN) });
-    await retryBooking();
+    createMidtransCheckout.mockResolvedValue({
+      gateway: "midtrans",
+      token: "tok-2",
+      redirectUrl: "https://pay.example/TRB-2",
+      expiresAt: new Date(Date.now() + 15 * MIN),
+    });
+    const res = await retryBooking();
+    expect(res.status).toBe(201);
     const hold: Date = db.trainerBooking.update.mock.calls[0][0].data.holdExpiresAt;
     expect(Math.abs(hold.getTime() - (Date.now() + 10 * MIN))).toBeLessThan(2000);
     expect(db.payment.create.mock.invocationCallOrder[0]).toBeLessThan(db.trainerBooking.update.mock.invocationCallOrder[0]);

@@ -67,7 +67,7 @@ export async function getAdminNotifications(
       at: p.updatedAt.toISOString(),
       text: p.trainerBooking
         ? `Sesi ${p.user.fullName} × ${p.trainerBooking.trainer.user.fullName} ${formatJakartaDateTime(p.trainerBooking.sessionStart)} tidak bisa dipakai, perlu refund`
-        : `${p.user.fullName} membayar ${p.userMembership?.plan.name ?? "membership"} saat sudah punya membership aktif, perlu refund`,
+        : `Pembayaran ${p.userMembership?.plan.name ?? "membership"} dari ${p.user.fullName} tidak bisa dipakai, perlu refund`,
     })),
   ];
 

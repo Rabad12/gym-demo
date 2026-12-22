@@ -207,6 +207,10 @@ describe("Trainer slots & Asia/Jakarta schedule rules (PRD Epic 6)", () => {
     expect(isRefundableCancel(start, parseJakartaDateTime("2026-12-14", "08:00"))).toBe(true);
     expect(isRefundableCancel(start, parseJakartaDateTime("2026-12-14", "08:01"))).toBe(false);
   });
+
+  it("rejects impossible calendar dates instead of rolling over", () => {
+    expect(() => parseJakartaDateTime("2026-02-31", "12:00")).toThrow("Tanggal tidak valid");
+  });
 });
 
 describe("Midtrans status mapping (PRD Epic 4)", () => {

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireRole } from "@/lib/auth";
+import { ClientError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import { formatJakartaDateTime } from "@/lib/timezone";
 import { assertBookingsFitSchedules, assertValidSchedules, schedulesSchema } from "@/lib/trainer-schedule";
@@ -19,13 +20,11 @@ const timeOffSchema = z.object({
   reason: z.string().max(300).optional(),
 });
 
-class NotFoundError extends Error {}
-
 // Schedules and time off are set by the manager (ADMIN); trainers only read them.
 async function requireTrainerProfile(trainerId: string): Promise<string> {
   const profile = await prisma.trainerProfile.findUnique({ where: { id: trainerId } });
   if (!profile) {
-    throw new NotFoundError("Profil trainer tidak ditemukan.");
+    throw new ClientError("Profil trainer tidak ditemukan.", 404);
   }
   return profile.id;
 }
@@ -55,9 +54,6 @@ export async function PUT(req: Request) {
 
     return NextResponse.json({ ok: true });
   } catch (err) {
-    if (err instanceof NotFoundError) {
-      return NextResponse.json({ error: err.message }, { status: 404 });
-    }
     return handleApiError(err);
   }
 }
@@ -113,9 +109,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ timeOff }, { status: 201 });
   } catch (err) {
-    if (err instanceof NotFoundError) {
-      return NextResponse.json({ error: err.message }, { status: 404 });
-    }
     return handleApiError(err);
   }
 }

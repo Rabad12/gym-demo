@@ -6,20 +6,13 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { deletedEmail, removeSupabaseLogin } from "@/lib/account";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-
-const PHOTO_BUCKET = "trainer-photos";
-const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
-const PHOTO_EXTENSIONS: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
+import { MAX_PHOTO_BYTES, PHOTO_BUCKET, PHOTO_EXTENSIONS } from "@/lib/trainer-photo";
 
 const updateTrainerSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
   specialization: z.string().trim().min(2).max(150),
   bio: z.string().trim().max(1500).optional(),
-  hourlyRate: z.coerce.number().positive(),
+  hourlyRate: z.coerce.number().int("Tarif harus rupiah bulat, tanpa desimal.").positive(),
 });
 
 type Params = { params: Promise<{ id: string }> };
@@ -131,11 +124,15 @@ export async function DELETE(_req: Request, { params }: Params) {
       return NextResponse.json({ error: "Trainer tidak ditemukan." }, { status: 404 });
     }
 
+    const now = new Date();
     const activeBookings = await prisma.trainerBooking.count({
       where: {
         trainerId: id,
-        status: { in: ["PENDING_PAYMENT", "CONFIRMED"] },
-        sessionEnd: { gte: new Date() },
+        sessionEnd: { gte: now },
+        OR: [
+          { status: "CONFIRMED" },
+          { status: "PENDING_PAYMENT", holdExpiresAt: { gt: now } },
+        ],
       },
     });
     if (activeBookings > 0) {

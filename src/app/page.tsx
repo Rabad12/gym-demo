@@ -256,11 +256,12 @@ async function loadLandingData() {
             }))
           : FALLBACK_TRAINERS,
     };
-  } catch {
+  } catch (err) {
+    console.error("[home]", err);
     return {
       sections: FALLBACK_SECTIONS,
       plans: [] as PublicPlan[],
-      trainers: FALLBACK_TRAINERS,
+      trainers: [] as PublicTrainer[],
     };
   }
 }

@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/primitives";
 import { getCurrentUser } from "@/lib/auth";
 import { cashRequestRows, listOpenCashRequests } from "@/lib/payment/cash";
 import { prisma } from "@/lib/prisma";
+import { startOfJakartaDay } from "@/lib/timezone";
 import { formatRupiah } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -28,8 +29,7 @@ export default async function AdminPage({
   if (user.role !== Role.ADMIN) redirect("/dashboard");
 
   const now = new Date();
-  const startOfDay = new Date(now);
-  startOfDay.setHours(0, 0, 0, 0);
+  const startOfDay = startOfJakartaDay(now);
 
   const [
     activeMembersCount,
@@ -38,9 +38,8 @@ export default async function AdminPage({
     confirmedBookingsCount,
     plans,
     contents,
-    trainers,
+    trainerRows,
     refunds,
-    trainerSchedules,
     cashRequests,
   ] = await Promise.all([
     prisma.userMembership.count({
@@ -60,7 +59,11 @@ export default async function AdminPage({
     prisma.landingContent.findMany({ orderBy: { sectionKey: "asc" } }),
     prisma.trainerProfile.findMany({
       where: { user: { deletedAt: null } },
-      include: { user: { select: { fullName: true, email: true } } },
+      include: {
+        user: { select: { fullName: true, email: true } },
+        schedules: { orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }] },
+        timeOffs: { where: { endAt: { gt: now } }, orderBy: { startAt: "asc" } },
+      },
       orderBy: { createdAt: "asc" },
     }),
     prisma.payment.findMany({
@@ -69,17 +72,12 @@ export default async function AdminPage({
       orderBy: { createdAt: "desc" },
       take: 50,
     }),
-    prisma.trainerProfile.findMany({
-      where: { user: { deletedAt: null } },
-      include: {
-        user: { select: { fullName: true } },
-        schedules: { orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }] },
-        timeOffs: { where: { endAt: { gt: now } }, orderBy: { startAt: "asc" } },
-      },
-      orderBy: { user: { fullName: "asc" } },
-    }),
     listOpenCashRequests(now),
   ]);
+  const trainers = trainerRows;
+  const trainerSchedules = [...trainerRows].sort((a, b) =>
+    a.user.fullName.localeCompare(b.user.fullName)
+  );
 
   const sp = await searchParams;
   const role = (["MEMBER", "TRAINER", "ADMIN"] as const).find((r) => r === sp.role);

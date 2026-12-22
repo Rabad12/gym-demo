@@ -75,15 +75,18 @@ export async function confirmCash(opts: { paymentId: string; adminId: string; no
     throw new ClientError("Membership sudah aktif atau dibatalkan. Jangan terima uangnya.", 409);
   }
 
-  const result = await processPaymentWebhook({
-    orderId: payment.orderId,
-    gatewayTransactionId: null,
-    paymentMethod: "CASH",
-    mappedStatus: "PAID",
-    grossAmount: Number(payment.amount),
-    paidAt: now,
-    rawPayload: { source: "cash", confirmedBy: opts.adminId, confirmedAt: now.toISOString() },
-  });
+  const result = await processPaymentWebhook(
+    {
+      orderId: payment.orderId,
+      gatewayTransactionId: null,
+      paymentMethod: "CASH",
+      mappedStatus: "PAID",
+      grossAmount: Number(payment.amount),
+      paidAt: now,
+      rawPayload: { source: "cash", confirmedBy: opts.adminId, confirmedAt: now.toISOString() },
+    },
+    { requireUnpaid: true }
+  );
   if (result.alreadyProcessed) throw new ClientError("Permintaan ini sudah diproses.", 409);
   if (result.status === "REFUND_NEEDED") {
     throw new ClientError("Membership sudah aktif lewat pembayaran lain. Cek daftar refund.", 409);

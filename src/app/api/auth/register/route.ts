@@ -10,7 +10,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
   email: z.string().trim().toLowerCase().email(),
-  password: z.string().min(6).max(72),
+  password: z.string().min(8, "Kata sandi minimal 8 karakter.").max(72),
   phoneNumber: z.string().trim().max(30).optional().nullable(),
 });
 

@@ -75,7 +75,12 @@ export function Navbar({
     : null;
 
   useEffect(() => {
-    const onScroll = () => setCompact(window.scrollY > 80);
+    // Two thresholds, so a small scroll (for example the iPhone keyboard moving the page) cannot
+    // flip the header back and forth: it only goes compact past 120px and returns below 40px.
+    const onScroll = () => {
+      const y = window.scrollY;
+      setCompact((was) => (was ? y > 40 : y > 120));
+    };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
