@@ -12,6 +12,7 @@ export default async function AdminCheckInPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/auth/signout");
   if (user.role !== Role.ADMIN) redirect("/dashboard");
+  if (user.mfaPending) redirect("/mfa");
 
   const startOfToday = startOfJakartaDay(new Date());
   const [recentAttendances, checkInToday, deniedToday, inStudio] = await Promise.all([

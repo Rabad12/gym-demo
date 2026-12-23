@@ -52,15 +52,25 @@ export async function DELETE() {
           OR: [{ status: "CONFIRMED" }, { status: "PENDING_PAYMENT", holdExpiresAt: { gt: now } }],
         },
       }),
-      prisma.payment.findFirst({ where: { userId: user.id, status: "UNPAID", expiresAt: { gt: now } } }),
+      prisma.payment.findFirst({
+        where: {
+          userId: user.id,
+          OR: [
+            { status: "UNPAID", expiresAt: { gt: now } },
+            { status: "REFUND_NEEDED" },
+          ],
+        },
+      }),
     ]);
     const blocker = membership
       ? "membership yang masih aktif"
       : booking
         ? "sesi trainer yang akan datang"
-        : payment
-          ? "pembayaran yang belum selesai"
-          : null;
+        : payment?.status === "REFUND_NEEDED"
+          ? "refund yang sedang diproses admin"
+          : payment
+            ? "pembayaran yang belum selesai"
+            : null;
     if (blocker) {
       return NextResponse.json(
         { error: `Akun belum bisa dihapus karena masih ada ${blocker}. Batalkan dulu atau hubungi admin.` },

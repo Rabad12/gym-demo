@@ -3,9 +3,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireRole } from "@/lib/auth";
-import { isMembershipCurrentlyActive } from "@/lib/membership";
+import { activeMembershipWhere, isMembershipCurrentlyActive } from "@/lib/membership";
 import { prisma } from "@/lib/prisma";
 import { verifyAttendanceQrToken } from "@/lib/qr";
+import { userIdForManualCode } from "@/lib/qr-code";
 import { findTodayCheckIn } from "@/lib/attendance";
 import { formatJakartaTime } from "@/lib/timezone";
 
@@ -13,12 +14,26 @@ const checkInSchema = z.object({
   token: z.string().min(10, "Token QR tidak valid"),
 });
 
+// A typed 10-character code stands for a member with an active membership; the QR itself is much longer.
+async function memberFromCode(code: string): Promise<string | null> {
+  if (code.length !== 10) return null;
+  const active = await prisma.userMembership.findMany({
+    where: activeMembershipWhere(new Date()),
+    select: { userId: true },
+  });
+  return userIdForManualCode(code, active.map((m) => m.userId));
+}
+
 export async function POST(req: Request) {
   try {
     const scanner = await requireRole([Role.ADMIN]);
     const { token } = checkInSchema.parse(await req.json());
 
-    const verified = await verifyAttendanceQrToken(token);
+    const code = token.trim().toUpperCase();
+    const codeUserId = await memberFromCode(code);
+    const verified = codeUserId
+      ? { ok: true as const, payload: { sub: codeUserId, jti: `code:${code}` } }
+      : await verifyAttendanceQrToken(token);
     if (!verified.ok) {
       return NextResponse.json(
         {

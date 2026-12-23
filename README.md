@@ -53,10 +53,23 @@ Variabel yang dibutuhkan:
 | `QR_JWT_SECRET` | Secret untuk menandatangani token QR. Minimal **32 karakter** |
 | `MIDTRANS_SERVER_KEY` | Server key Midtrans (gunakan key Sandbox untuk development) |
 | `MIDTRANS_IS_PRODUCTION` | `false` untuk Sandbox, `true` untuk production |
+| `NEXT_PUBLIC_PAYMENT_SIMULATION` | `true` memunculkan tombol "Simulasi Lunas" di `npm run dev`. Hanya untuk database dev yang terpisah |
 | `CRON_SECRET` | Secret untuk endpoint cron `/api/cron/expire` |
 | `NEXT_PUBLIC_APP_URL` | Base URL aplikasi, misalnya `http://localhost:3000` |
 
 > **Penting:** file `.env.example` di repository ini berisi nilai contoh yang terlihat seperti kredensial sungguhan. Ganti semua nilainya dengan milik Anda, dan jangan pernah commit file `.env`.
+
+#### Pengaturan Supabase
+
+Kerjakan sebelum merilis, karena daftar akun dan login admin bergantung pada ini:
+
+1. **Authentication → SMTP Settings:** pasang SMTP sendiri. Email bawaan Supabase hanya terkirim ke anggota tim project dan dibatasi 2 email per jam.
+2. **Authentication → URL Configuration:** isi Site URL dengan alamat aplikasi, lalu tambahkan `<alamat aplikasi>/auth/confirm**` ke Redirect URLs.
+3. **Authentication → Email Templates:** ganti link di dua template ini, supaya link juga jalan kalau dibuka di perangkat lain.
+   - Confirm signup: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`
+   - Reset password: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
+4. **Authentication → Providers → Email:** nyalakan **Confirm email**. "Allow new users to sign up" juga harus menyala.
+5. **Authentication → Multi-Factor:** pastikan TOTP menyala. Admin diminta memasang authenticator saat login pertama. Kalau HP-nya hilang, hapus faktor MFA akun itu di Authentication → Users.
 
 ### 4. Siapkan database
 

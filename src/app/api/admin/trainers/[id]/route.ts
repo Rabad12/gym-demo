@@ -6,20 +6,13 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { deletedEmail, removeSupabaseLogin } from "@/lib/account";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-
-const PHOTO_BUCKET = "trainer-photos";
-const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
-const PHOTO_EXTENSIONS: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
+import { MAX_PHOTO_BYTES, PHOTO_BUCKET, PHOTO_EXTENSIONS } from "@/lib/trainer-photo";
 
 const updateTrainerSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
   specialization: z.string().trim().min(2).max(150),
   bio: z.string().trim().max(1500).optional(),
-  hourlyRate: z.coerce.number().positive(),
+  hourlyRate: z.coerce.number().int("Tarif harus rupiah bulat, tanpa desimal.").positive(),
 });
 
 type Params = { params: Promise<{ id: string }> };
@@ -27,7 +20,7 @@ type Params = { params: Promise<{ id: string }> };
 // Edit trainer: nama, spesialisasi, tarif, bio, status aktif, dan foto (opsional).
 export async function PATCH(req: Request, { params }: Params) {
   try {
-    await requireRole([Role.ADMIN]);
+    const actor = await requireRole([Role.ADMIN]);
     const { id } = await params;
 
     const profile = await prisma.trainerProfile.findUnique({
@@ -94,6 +87,14 @@ export async function PATCH(req: Request, { params }: Params) {
             ...(newPhotoUrl ? { photoUrl: newPhotoUrl } : {}),
           },
         });
+        await tx.adminAuditLog.create({
+          data: {
+            adminId: actor.id,
+            action: "TRAINER_UPDATE",
+            targetId: profile.user.id,
+            details: { fullName: body.fullName, hourlyRate: body.hourlyRate, isAvailable },
+          },
+        });
       });
     } catch (err) {
       if (newPhotoPath) await admin.storage.from(PHOTO_BUCKET).remove([newPhotoPath]);
@@ -120,7 +121,7 @@ export async function PATCH(req: Request, { params }: Params) {
 // Hapus trainer = nonaktifkan akun (soft delete). Riwayat booking tetap aman.
 export async function DELETE(_req: Request, { params }: Params) {
   try {
-    await requireRole([Role.ADMIN]);
+    const actor = await requireRole([Role.ADMIN]);
     const { id } = await params;
 
     const profile = await prisma.trainerProfile.findUnique({
@@ -131,11 +132,15 @@ export async function DELETE(_req: Request, { params }: Params) {
       return NextResponse.json({ error: "Trainer tidak ditemukan." }, { status: 404 });
     }
 
+    const now = new Date();
     const activeBookings = await prisma.trainerBooking.count({
       where: {
         trainerId: id,
-        status: { in: ["PENDING_PAYMENT", "CONFIRMED"] },
-        sessionEnd: { gte: new Date() },
+        sessionEnd: { gte: now },
+        OR: [
+          { status: "CONFIRMED" },
+          { status: "PENDING_PAYMENT", holdExpiresAt: { gt: now } },
+        ],
       },
     });
     if (activeBookings > 0) {
@@ -156,6 +161,9 @@ export async function DELETE(_req: Request, { params }: Params) {
       prisma.trainerProfile.update({
         where: { id },
         data: { isAvailable: false },
+      }),
+      prisma.adminAuditLog.create({
+        data: { adminId: actor.id, action: "TRAINER_DELETE", targetId: profile.user.id },
       }),
     ]);
 

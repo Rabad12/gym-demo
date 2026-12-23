@@ -10,7 +10,11 @@ interface SnapOptions {
 
 declare global {
   interface Window {
-    snap?: { pay: (token: string, options: SnapOptions) => void };
+    snap?: {
+      pay: (token: string, options: SnapOptions) => void;
+      embed?: (token: string, options: SnapOptions & { embedId: string }) => void;
+      hide?: () => void;
+    };
   }
 }
 
@@ -49,15 +53,31 @@ export function snapOutcomeMessage(outcome: SnapOutcome): string {
   return MESSAGES[outcome];
 }
 
+/** True when Midtrans Snap can render directly inside a page container. */
+export function canEmbedSnap(): boolean {
+  return typeof window !== "undefined" && typeof window.snap?.embed === "function";
+}
+
 /** False when Snap has not loaded; the caller then uses the payment page instead. */
-export function payWithSnap(token: string, onOutcome: (outcome: SnapOutcome) => void): boolean {
+export function payWithSnap(
+  token: string,
+  onOutcome: (outcome: SnapOutcome) => void,
+  embedId?: string
+): boolean {
   if (!window.snap) return false;
-  window.snap.pay(token, {
+  // Snap allows one open payment at a time and throws on a second one.
+  window.snap.hide?.();
+  const options: SnapOptions = {
     onSuccess: () => onOutcome("success"),
     onPending: () => onOutcome("pending"),
     onError: () => onOutcome("error"),
     onClose: () => onOutcome("close"),
-  });
+  };
+  if (embedId && typeof window.snap.embed === "function") {
+    window.snap.embed(token, { ...options, embedId });
+    return true;
+  }
+  window.snap.pay(token, options);
   return true;
 }
 

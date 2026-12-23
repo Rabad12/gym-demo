@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Button, Card, Input, Label } from "@/components/ui/primitives";
@@ -10,6 +10,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
   const router = useRouter();
+  const linkInvalid = useSearchParams().get("link") === "invalid";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -33,14 +34,13 @@ export default function LoginPage() {
         return;
       }
 
-      await fetch("/api/auth/sync", { method: "POST" });
-
-      // Setiap role langsung ke halaman kerjanya.
-      const me = await fetch("/api/auth/me")
+      // The sync response already carries the user's role, so no second request is needed.
+      const synced = await fetch("/api/auth/sync", { method: "POST" })
         .then((r) => (r.ok ? (r.json() as Promise<{ user?: { role?: string } }>) : null))
         .catch(() => null);
 
-      const role = me?.user?.role;
+      // Setiap role langsung ke halaman kerjanya.
+      const role = synced?.user?.role;
       router.push(role === "ADMIN" ? "/admin" : role === "TRAINER" ? "/trainer" : "/dashboard");
       router.refresh();
     } catch (err) {
@@ -69,6 +69,16 @@ export default function LoginPage() {
             Kelola membership, buka kartu QR absensi, dan pesan jadwal Personal Trainer.
           </p>
         </div>
+
+        {linkInvalid && !error && (
+          <div
+            role="status"
+            className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            Link dari email sudah dipakai atau kedaluwarsa. Coba masuk dulu. Kalau gagal, pakai &ldquo;Lupa kata
+            sandi&rdquo;.
+          </div>
+        )}
 
         {error && (
           <div
@@ -140,6 +150,12 @@ export default function LoginPage() {
             {submitting ? "Memproses..." : "Masuk"}
           </Button>
         </form>
+
+        <p className="text-center text-sm">
+          <Link href="/forgot-password" className="font-semibold text-emerald-700 hover:underline">
+            Lupa kata sandi?
+          </Link>
+        </p>
 
         <p className="text-center text-sm text-slate-600">
           Belum punya akun?{" "}

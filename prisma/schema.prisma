@@ -72,6 +72,7 @@ model User {
   attendances        Attendance[]     @relation("MemberAttendances")
   scannedAttendances Attendance[]     @relation("ScannedAttendances")
   trainerBookings    TrainerBooking[] @relation("MemberBookings")
+  cancelledBookings  TrainerBooking[] @relation("CancelledBookings")
   payments           Payment[]
 
   @@index([role, deletedAt])
@@ -99,6 +100,8 @@ model UserMembership {
   userId        String           @map("user_id") @db.Uuid
   planId        String           @map("plan_id") @db.Uuid
   snapshotPrice Decimal          @map("snapshot_price") @db.Decimal(12, 2)
+  // Empty only on orders made before this column existed; those use the plan's current duration.
+  snapshotDurationDays Int?      @map("snapshot_duration_days")
   startDate     DateTime?        @map("start_date") @db.Timestamptz
   endDate       DateTime?        @map("end_date") @db.Timestamptz
   status        MembershipStatus @default(PENDING)
@@ -191,10 +194,12 @@ model TrainerBooking {
   notes              String?       @db.Text
   // Only set when the trainer or an admin cancelled; the member sees it.
   cancelReason       String?       @map("cancel_reason") @db.Text
+  cancelledById      String?       @map("cancelled_by_id") @db.Uuid
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
   member   User           @relation("MemberBookings", fields: [memberId], references: [id], onDelete: Restrict)
+  cancelledBy User?       @relation("CancelledBookings", fields: [cancelledById], references: [id], onDelete: SetNull)
   trainer  TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Restrict)
   payments Payment[]
 
@@ -230,6 +235,18 @@ model Payment {
   @@index([userMembershipId])
   @@index([trainerBookingId])
   @@map("payments")
+}
+
+// Who changed prices and trainer accounts. Cash and refunds already name the admin on the payment.
+model AdminAuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  adminId   String   @map("admin_id") @db.Uuid
+  action    String
+  targetId  String   @map("target_id") @db.Uuid
+  details   Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("admin_audit_logs")
 }
 
 model LandingContent {

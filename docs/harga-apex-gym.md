@@ -78,7 +78,7 @@ Pembanding: [Gymdesk](https://gymdesk.com/blog/gym-management-software-cost) men
 - Domain dengan HTTPS. Webhook Midtrans dan popup Snap butuh alamat publik HTTPS.
 - Backup database dengan `pg_dump` terjadwal. Salinannya disimpan di luar VPS. Sekarang ini tanggung jawab sendiri, karena backup Supabase tidak lagi menjangkau database ini.
 - Migrasi: dump dari Supabase lewat koneksi langsung (`DIRECT_URL`), lalu restore ke Postgres di VPS. Sebaiknya versi mayor Postgres-nya sama dengan Supabase.
-- Login baru: hash password, sesi di cookie, dan cek sesi di `src/proxy.ts`. Aplikasi sekarang belum punya fitur reset password, jadi member yang lupa password perlu ditangani admin, atau fitur reset dibuat terpisah.
+- Login baru: hash password, sesi di cookie, dan cek sesi di `src/proxy.ts`. Konfirmasi email, reset password, dan kode authenticator admin sekarang memakai Supabase, jadi ketiganya perlu dibuat ulang.
 
 ## 6. Risiko
 

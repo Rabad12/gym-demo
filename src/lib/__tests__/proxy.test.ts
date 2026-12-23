@@ -22,6 +22,14 @@ describe("proxy auth pages", () => {
     }
   });
 
+  it("sends a script policy with a new nonce each time", async () => {
+    getClaims.mockResolvedValue({ data: null });
+    const csp = async () => (await visit("/login")).headers.get("content-security-policy");
+    const first = await csp();
+    expect(first).toMatch(/script-src 'nonce-[^']+' 'strict-dynamic';/);
+    expect(await csp()).not.toBe(first);
+  });
+
   it("lets a logged-out user open /login", async () => {
     getClaims.mockResolvedValue({ data: null });
     const res = await visit("/login");

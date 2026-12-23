@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { isMembershipCurrentlyActive } from "@/lib/membership";
 import { prisma } from "@/lib/prisma";
 import { signAttendanceQrToken } from "@/lib/qr";
+import { manualCode } from "@/lib/qr-code";
 import { findTodayCheckIn } from "@/lib/attendance";
 
 export async function GET(req: Request) {
@@ -41,6 +42,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       token,
+      code: manualCode(user.id),
       expiresAt: expiresAt.toISOString(),
       ttlSeconds,
     });

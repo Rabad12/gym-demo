@@ -14,6 +14,9 @@
 # Production
 /build
 
+# Security reports
+/threat-model
+
 # Misc
 .DS_Store
 *.pem

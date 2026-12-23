@@ -15,17 +15,22 @@ const createPlanSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    await requireRole([Role.ADMIN]);
+    const admin = await requireRole([Role.ADMIN]);
     const body = createPlanSchema.parse(await req.json());
 
-    const plan = await prisma.membershipPlan.create({
-      data: {
-        name: body.name.trim(),
-        description: body.description?.trim() || null,
-        price: body.price,
-        durationDays: body.durationDays,
-        isActive: body.isActive,
-      },
+    const data = {
+      name: body.name.trim(),
+      description: body.description?.trim() || null,
+      price: body.price,
+      durationDays: body.durationDays,
+      isActive: body.isActive,
+    };
+    const plan = await prisma.$transaction(async (tx) => {
+      const created = await tx.membershipPlan.create({ data });
+      await tx.adminAuditLog.create({
+        data: { adminId: admin.id, action: "PLAN_CREATE", targetId: created.id, details: data },
+      });
+      return created;
     });
 
     return NextResponse.json({ plan }, { status: 201 });

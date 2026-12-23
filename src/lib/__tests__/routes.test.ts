@@ -5,7 +5,7 @@ const db = {
   user: { findUnique: vi.fn(), update: vi.fn() },
   userMembership: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
   attendance: { create: vi.fn() },
-  trainerBooking: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() },
+  trainerBooking: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn(), count: vi.fn() },
   trainerProfile: { findUnique: vi.fn(), findMany: vi.fn() },
   trainerSchedule: { deleteMany: vi.fn(), createMany: vi.fn() },
   trainerTimeOff: { create: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
@@ -37,8 +37,8 @@ vi.mock("@/lib/qr", () => ({
 }));
 vi.mock("@/lib/attendance", () => ({ findTodayCheckIn: todayCheckIn }));
 vi.mock("@/lib/payment/midtrans", () => ({ createMidtransCheckout }));
-const voidBookingOrders = vi.fn();
-vi.mock("@/lib/payment/cancel-online", () => ({ voidBookingOrders }));
+const closeOpenBookingPayments = vi.fn();
+vi.mock("@/lib/payment/cancel-online", () => ({ closeOpenBookingPayments }));
 
 const checkIn = (await import("@/app/api/attendances/check-in/route")).POST;
 const patchBooking = (await import("@/app/api/bookings/[id]/route")).PATCH;
@@ -48,6 +48,7 @@ const postTimeOff = scheduleRoute.POST;
 const deleteTimeOff = (scheduleRoute as { DELETE?: (req: Request) => Promise<Response> }).DELETE!;
 const bulkSchedule = (await import("@/app/api/trainers/schedule/bulk/route")).PUT;
 const retry = (await import("@/app/api/payments/retry/route")).POST;
+const { manualCode } = await import("@/lib/qr-code");
 const createBooking = (await import("@/app/api/bookings/route")).POST;
 const { getJakartaDayOfWeek, getTodayJakartaDateStr, parseJakartaDateTime } = await import("@/lib/timezone");
 
@@ -100,6 +101,22 @@ describe("check-in rules", () => {
   });
 });
 
+describe("check-in with a typed code", () => {
+  beforeEach(() => {
+    actor.role = "ADMIN";
+  });
+
+  it("finds the member behind the code, and uses the code itself as the one-time id", async () => {
+    const code = manualCode("member-1");
+    db.userMembership.findMany.mockResolvedValue([
+      { userId: "member-1", status: "ACTIVE", startDate: new Date(Date.now() - DAY), endDate: new Date(Date.now() + DAY), plan: {} },
+    ]);
+    const res = await checkIn(json({ token: ` ${code.toLowerCase()} ` }));
+    expect(res.status).toBe(200);
+    expect(db.attendance.create.mock.calls[0][0].data.qrJti).toBe(`code:${code}`);
+  });
+});
+
 describe("booking cancel rules", () => {
   const HOUR = 3_600_000;
   const cancel = (body: object = {}) =>
@@ -140,7 +157,7 @@ describe("booking cancel rules", () => {
       expect(res.status).toBe(200);
       expect((await res.json()).refund).toBe(false);
       expect(refunded()).toBe(false);
-      expect(db.trainerBooking.updateMany.mock.calls.at(-1)![0].data).toEqual({ status: "CANCELLED" });
+      expect(db.trainerBooking.updateMany.mock.calls.at(-1)![0].data).toEqual({ status: "CANCELLED", cancelledById: "member-1" });
     }
   });
 
@@ -162,8 +179,22 @@ describe("booking cancel rules", () => {
     expect(refunded()).toBe(true);
     expect(db.trainerBooking.updateMany).toHaveBeenCalledWith({
       where: { id: "booking-1", status: "CONFIRMED" },
-      data: { status: "CANCELLED", cancelReason: "Sakit" },
+      data: { status: "CANCELLED", cancelledById: "trainer-user", cancelReason: "Sakit" },
     });
+  });
+
+  it("lets the trainer or an admin complete a session only after it ended", async () => {
+    const complete = () =>
+      patchBooking(json({ status: "COMPLETED" }), { params: Promise.resolve({ id: "booking-1" }) });
+    for (const [id, role] of [["trainer-user", "TRAINER"], ["admin-1", "ADMIN"]]) {
+      Object.assign(actor, { id, role });
+      booking(-0.5, { sessionEnd: new Date(Date.now() + 0.5 * HOUR) });
+      expect((await complete()).status).toBe(400);
+      expect(db.trainerBooking.updateMany).not.toHaveBeenCalled();
+      booking(-1, { sessionEnd: new Date(Date.now() - 1000) });
+      expect((await complete()).status).toBe(200);
+      db.trainerBooking.updateMany.mockClear();
+    }
   });
 
   it("stops without refund when the booking changed in between or was already cancelled", async () => {
@@ -179,16 +210,16 @@ describe("booking cancel rules", () => {
     booking(13, { status: "PENDING_PAYMENT" });
     const res = await cancel();
     expect(res.status).toBe(200);
-    expect(voidBookingOrders).toHaveBeenCalledWith("booking-1");
+    expect(closeOpenBookingPayments).toHaveBeenCalledWith("booking-1", expect.any(Date));
     expect(db.trainerBooking.updateMany).toHaveBeenCalledWith({
       where: { id: "booking-1", status: "PENDING_PAYMENT" },
-      data: { status: "CANCELLED", holdExpiresAt: null },
+      data: { status: "CANCELLED", cancelledById: "member-1", holdExpiresAt: null },
     });
     expect(db.payment.updateMany).toHaveBeenCalledWith({
       where: { trainerBookingId: "booking-1", status: "UNPAID" },
       data: { status: "EXPIRED" },
     });
-    expect(voidBookingOrders.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(closeOpenBookingPayments.mock.invocationCallOrder[0]).toBeLessThan(
       db.trainerBooking.updateMany.mock.invocationCallOrder[0]
     );
   });
@@ -211,6 +242,7 @@ describe("booking create", () => {
 
   beforeEach(() => {
     actor.id = "member-1";
+    db.userMembership.findFirst.mockResolvedValue({ id: "m-1" });
     db.trainerProfile.findUnique.mockResolvedValue({
       id: TRAINER,
       userId: "trainer-user",
@@ -219,6 +251,20 @@ describe("booking create", () => {
       user: { fullName: "Budi" },
       schedules: [0, 1, 2, 3, 4, 5, 6].map((d) => ({ dayOfWeek: d, startTime: "06:00", endTime: "22:00" })),
       timeOffs: [],
+    });
+  });
+
+  it("refuses someone without a membership that is active right now", async () => {
+    db.userMembership.findFirst.mockResolvedValue(null);
+    const res = await createBooking(json(body));
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toContain("membership aktif");
+    expect(db.trainerBooking.create).not.toHaveBeenCalled();
+    expect(db.userMembership.findFirst.mock.calls[0][0].where).toEqual({
+      userId: "member-1",
+      status: "ACTIVE",
+      startDate: { lte: expect.any(Date) },
+      endDate: { gte: expect.any(Date) },
     });
   });
 
@@ -234,6 +280,30 @@ describe("booking create", () => {
     expect(JSON.stringify(where)).toContain("holdExpiresAt");
     // Locked first, so two tabs booking at once are checked one after the other.
     expect(db.user.update.mock.invocationCallOrder[0]).toBeLessThan(db.trainerBooking.findFirst.mock.invocationCallOrder[0]);
+  });
+
+  it("refuses a fourth unpaid session, so one member cannot hold every slot for free", async () => {
+    db.trainerBooking.findFirst.mockResolvedValue(null);
+    db.trainerBooking.count.mockResolvedValue(3);
+    const res = await createBooking(json(body));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("belum dibayar");
+    expect(db.trainerBooking.create).not.toHaveBeenCalled();
+    expect(db.trainerBooking.count.mock.calls[0][0].where).toEqual({
+      memberId: "member-1",
+      status: "PENDING_PAYMENT",
+      holdExpiresAt: { gt: expect.any(Date) },
+    });
+  });
+
+  it("refuses more holds after six unpaid sessions in 24 hours, even when they were cancelled", async () => {
+    db.trainerBooking.findFirst.mockResolvedValue(null);
+    db.trainerBooking.count.mockResolvedValueOnce(0).mockResolvedValueOnce(6);
+    expect((await createBooking(json(body))).status).toBe(429);
+    expect(db.trainerBooking.create).not.toHaveBeenCalled();
+    const { where } = db.trainerBooking.count.mock.calls[1][0];
+    expect(where.status).toBeUndefined();
+    expect(where.payments.none.status.in).toEqual(["PAID", "REFUND_NEEDED", "REFUNDED", "FAILED"]);
   });
 });
 
@@ -431,7 +501,14 @@ describe("payment retry", () => {
     pendingBooking(20);
     db.payment.findFirst.mockResolvedValue(null);
     db.payment.create.mockResolvedValue({ id: "pay-2", orderId: "TRB-2", expiresAt: new Date(Date.now() + 15 * MIN) });
-    await retryBooking();
+    createMidtransCheckout.mockResolvedValue({
+      gateway: "midtrans",
+      token: "tok-2",
+      redirectUrl: "https://pay.example/TRB-2",
+      expiresAt: new Date(Date.now() + 15 * MIN),
+    });
+    const res = await retryBooking();
+    expect(res.status).toBe(201);
     const hold: Date = db.trainerBooking.update.mock.calls[0][0].data.holdExpiresAt;
     expect(Math.abs(hold.getTime() - (Date.now() + 10 * MIN))).toBeLessThan(2000);
     expect(db.payment.create.mock.invocationCallOrder[0]).toBeLessThan(db.trainerBooking.update.mock.invocationCallOrder[0]);

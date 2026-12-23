@@ -3,7 +3,7 @@ import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
 import { BOOKING_HOLD_MINUTES } from "@/lib/env";
-import { openCheckout, openPaymentFor, type OrderReference } from "@/lib/payment/checkout";
+import { openCheckout, openPaymentFor, publicPayment, type OrderReference } from "@/lib/payment/checkout";
 import { prisma } from "@/lib/prisma";
 
 const retrySchema = z.object({
@@ -21,6 +21,8 @@ export async function POST(req: Request) {
     let reference: OrderReference;
     // Latest hold a new payment may give the booking (booking time + two holds).
     let holdCap: Date | null = null;
+    // The hold before this retry, restored if Midtrans fails and no usable payment page exists.
+    let previousHold: Date | null = null;
 
     if (referenceType === "MEMBERSHIP") {
       const membership = await prisma.userMembership.findFirst({
@@ -60,6 +62,7 @@ export async function POST(req: Request) {
       itemName = `Sesi PT ${booking.trainer.user.fullName}`;
       reference = { referenceType, trainerBookingId: referenceId };
       holdCap = new Date(booking.createdAt.getTime() + 2 * BOOKING_HOLD_MINUTES * 60 * 1000);
+      previousHold = booking.holdExpiresAt;
     }
 
     const { payment, reused } = await prisma.$transaction(async (tx) => {
@@ -78,7 +81,7 @@ export async function POST(req: Request) {
 
     if (reused) {
       return NextResponse.json({
-        payment,
+        payment: publicPayment(payment),
         checkout: {
           gateway: "midtrans",
           token: null,
@@ -95,13 +98,21 @@ export async function POST(req: Request) {
       itemName,
       user,
       onFailed: () =>
-        prisma.payment.update({
-          where: { id: payment.id },
-          data: { status: "FAILED" },
-        }),
+        prisma.$transaction([
+          prisma.payment.updateMany({ where: { id: payment.id, status: "UNPAID" }, data: { status: "FAILED" } }),
+          // The retry gave the booking a fresh hold before Midtrans failed; put the old one back.
+          ...(reference.referenceType === "TRAINER_BOOKING"
+            ? [
+                prisma.trainerBooking.updateMany({
+                  where: { id: reference.trainerBookingId, status: "PENDING_PAYMENT" },
+                  data: { holdExpiresAt: previousHold },
+                }),
+              ]
+            : []),
+        ]),
     });
 
-    return NextResponse.json({ payment, checkout }, { status: 201 });
+    return NextResponse.json({ payment: publicPayment(payment), checkout }, { status: 201 });
   } catch (err) {
     return handleApiError(err);
   }

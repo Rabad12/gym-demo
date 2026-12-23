@@ -119,7 +119,14 @@ describe("membership checkout", () => {
     const res = await membershipCheckout(json({ planId: PLAN_ID }));
 
     expect(res.status).toBe(502);
-    expect(db.payment.update).toHaveBeenCalledWith({ where: { id: "pay-1" }, data: { status: "FAILED" } });
+    expect(db.userMembership.updateMany).toHaveBeenCalledWith({
+      where: { id: "m-1", status: "PENDING" },
+      data: { status: "CANCELLED" },
+    });
+    expect(db.payment.updateMany).toHaveBeenCalledWith({
+      where: { id: "pay-1", status: "UNPAID" },
+      data: { status: "FAILED" },
+    });
   });
 });
 
@@ -159,6 +166,18 @@ describe("cron expiry", () => {
     expect(db.payment.updateMany).not.toHaveBeenCalled();
   });
 
+  it("refuses to run open in production when CRON_SECRET is missing", async () => {
+    delete process.env.CRON_SECRET;
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const res = await cron(new Request("http://test"));
+      expect(res.status).toBe(500);
+      expect(db.payment.updateMany).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("leaves a pending membership alone while any of its payments is still open, cash or online", async () => {
     await cron(new Request("http://test", { headers: { authorization: "Bearer s3cret" } }));
 
@@ -173,7 +192,7 @@ describe("cron expiry", () => {
 
     expect(res.status).toBe(200);
     expect(db.payment.updateMany).toHaveBeenCalledWith({
-      where: { status: "UNPAID", expiresAt: { lt: expect.any(Date) } },
+      where: { status: "UNPAID", expiresAt: { lte: expect.any(Date) } },
       data: { status: "EXPIRED" },
     });
   });

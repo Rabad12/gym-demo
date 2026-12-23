@@ -8,11 +8,11 @@ import { formatJakartaTime, getTodayJakartaDateStr } from "@/lib/timezone";
 
 export function DynamicQrCard() {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-  const [token, setToken] = useState<string>("");
+  const [code, setCode] = useState<string>("");
   const [secondsLeft, setSecondsLeft] = useState<number>(60);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState<boolean>(false);
+  const [revealed, setRevealed] = useState<boolean>(false);
   const [checkedInAt, setCheckedInAt] = useState<string | null>(null);
 
   // Bumping this reloads the QR (button and countdown).
@@ -25,6 +25,7 @@ export function DynamicQrCard() {
         const res = await fetch("/api/qr/token", { cache: "no-store" });
         const data = (await res.json()) as {
           token?: string;
+          code?: string;
           ttlSeconds?: number;
           checkedInAt?: string | null;
           error?: string;
@@ -42,7 +43,7 @@ export function DynamicQrCard() {
           color: { dark: "#0f172a", light: "#ffffff" },
         });
         if (!active) return;
-        setToken(data.token);
+        setCode(data.code ?? "");
         setQrDataUrl(url);
         setSecondsLeft(data.ttlSeconds ?? 60);
         setError(null);
@@ -121,13 +122,6 @@ export function DynamicQrCard() {
     );
   }
 
-  async function handleCopyToken() {
-    if (!token) return;
-    await navigator.clipboard.writeText(token);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
   return (
     <section className="flex flex-col items-center rounded-2xl bg-[#0D0F0E] p-6 text-center text-[#F6F7F6] shadow-sm">
       <div className="flex w-full items-center justify-between gap-2">
@@ -190,16 +184,22 @@ export function DynamicQrCard() {
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
           Perbarui QR
         </Button>
-        {token && (
+        {code && (
           <Button
             variant="ghost"
-            onClick={() => void handleCopyToken()}
+            aria-expanded={revealed}
+            onClick={() => setRevealed((v) => !v)}
             className="text-[#F6F7F6] hover:bg-white/10"
           >
-            {copied ? "Token Tersalin" : "Salin Token"}
+            {revealed ? "Sembunyikan Token" : "Tampilkan Token"}
           </Button>
         )}
       </div>
+      {revealed && code && (
+        <p className="mt-3 rounded-lg bg-[#242826] px-4 py-2 text-base font-bold tracking-[0.25em] text-[#F6F7F6]">
+          {code}
+        </p>
+      )}
     </section>
   );
 }

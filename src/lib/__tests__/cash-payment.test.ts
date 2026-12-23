@@ -166,7 +166,8 @@ describe("admin handles a cash request", () => {
         mappedStatus: "PAID",
         grossAmount: 300000,
         rawPayload: expect.objectContaining({ source: "cash", confirmedBy: "user-1" }),
-      })
+      }),
+      { requireUnpaid: true }
     );
   });
 
@@ -180,6 +181,12 @@ describe("admin handles a cash request", () => {
     db.payment.findUnique.mockResolvedValue(cashPayment(over));
 
     expect((await confirmRoute(req(), ctx)).status).toBe(409);
+    expect(processPaymentWebhook).not.toHaveBeenCalled();
+  });
+
+  it("does not let an admin accept their own cash request", async () => {
+    db.payment.findUnique.mockResolvedValue(cashPayment({ userId: "user-1" }));
+    expect((await confirmRoute(req(), ctx)).status).toBe(403);
     expect(processPaymentWebhook).not.toHaveBeenCalled();
   });
 

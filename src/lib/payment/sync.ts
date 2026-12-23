@@ -1,4 +1,5 @@
 import { fetchMidtransStatus, mapMidtransTransactionStatus } from "./midtrans";
+import { REVERSED_STATUSES } from "./types";
 import { processPaymentWebhook, type WebhookProcessResult } from "./webhook";
 
 // Reads one order's status from Midtrans and applies it, the same way the webhook does.
@@ -13,6 +14,7 @@ export async function syncPaymentFromGateway(orderId: string): Promise<WebhookPr
     gatewayTransactionId: status.transaction_id ?? null,
     paymentMethod: status.payment_type ?? null,
     mappedStatus,
+    reversed: REVERSED_STATUSES.includes(status.transaction_status),
     grossAmount: Number(status.gross_amount),
     // Midtrans sends "YYYY-MM-DD HH:mm:ss" in WIB with no zone.
     paidAt: status.settlement_time

@@ -31,7 +31,7 @@ export async function GET(
     }
 
     const dayStart = parseJakartaDateTime(dateStr, "00:00");
-    const dayEnd = parseJakartaDateTime(dateStr, "23:59");
+    const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000); // WIB has no DST, so a day is 24h
 
     const [timeOffs, bookings] = await Promise.all([
       prisma.trainerTimeOff.findMany({

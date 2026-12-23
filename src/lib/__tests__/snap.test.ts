@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  canEmbedSnap,
   payWithSnap,
   snapOutcomeMessage,
   snapScriptUrl,
@@ -61,5 +62,34 @@ describe("payWithSnap", () => {
     expect(token).toBe("tok-1");
     expect(outcomes).toEqual(["success", "pending", "error", "close"]);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("closes a payment that is still open first, because Snap throws on a second one", () => {
+    const calls: string[] = [];
+    vi.stubGlobal("window", {
+      snap: { hide: () => calls.push("hide"), pay: () => calls.push("pay"), embed: () => calls.push("embed") },
+    });
+
+    payWithSnap("tok-1", vi.fn());
+    payWithSnap("tok-2", vi.fn(), "snap-box");
+
+    expect(calls).toEqual(["hide", "pay", "hide", "embed"]);
+  });
+
+  it("embeds inside the given container when snap.embed is available", () => {
+    const pay = vi.fn();
+    const embed = vi.fn();
+    vi.stubGlobal("window", { snap: { pay, embed } });
+    const outcomes: SnapOutcome[] = [];
+
+    expect(canEmbedSnap()).toBe(true);
+    expect(payWithSnap("tok-2", (o) => outcomes.push(o), "snap-box")).toBe(true);
+    expect(pay).not.toHaveBeenCalled();
+    expect(embed).toHaveBeenCalledOnce();
+    const [token, options] = embed.mock.calls[0];
+    expect(token).toBe("tok-2");
+    expect(options.embedId).toBe("snap-box");
+    options.onSuccess();
+    expect(outcomes).toEqual(["success"]);
   });
 });

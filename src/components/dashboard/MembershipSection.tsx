@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { Badge, Button, Card } from "@/components/ui/primitives";
 import { CheckPaymentButton } from "@/components/dashboard/CheckPaymentButton";
 import { PaymentMethodCard } from "@/components/dashboard/PaymentMethodCard";
-import { openPayment, snapOutcomeMessage, type SnapOutcome } from "@/lib/payment/snap";
+import { PAYMENT_SIMULATION } from "@/lib/env";
+import { canEmbedSnap, openPayment, snapOutcomeMessage, snapTokenForCheckout, type SnapOutcome } from "@/lib/payment/snap";
 import { formatJakartaDateTime, formatJakartaTime } from "@/lib/timezone";
-import { formatRupiah } from "@/lib/utils";
+import { formatRupiah, orderCode } from "@/lib/utils";
 
 export interface PlanItem {
   id: string;
@@ -55,10 +56,14 @@ export function MembershipSection({
     gateway?: string;
   } | null>(null);
   const [payingPlanId, setPayingPlanId] = useState<string | null>(null);
+  const [embedToken, setEmbedToken] = useState<string | null>(null);
 
   function handleOutcome(outcome: SnapOutcome) {
     setFeedback({ type: outcome === "error" ? "error" : "info", text: snapOutcomeMessage(outcome) });
-    if (outcome === "success" || outcome === "pending") router.refresh();
+    window.snap?.hide?.();
+    setEmbedToken(null);
+    if (outcome === "success" || outcome === "pending") setPayingPlanId(null);
+    router.refresh();
   }
 
   async function handleCash(busyKey: string, url: string, init: RequestInit, okText: string) {
@@ -100,16 +105,23 @@ export function MembershipSection({
       if (!res.ok) {
         throw new Error(data.error ?? "Gagal membuat transaksi membership.");
       }
-      setPayingPlanId(null);
 
-      setFeedback({
-        type: "info",
-        text: `Transaksi ${data.payment.orderId} berhasil dibuat (${formatRupiah(data.payment.amount)}).`,
-        orderId: data.payment.orderId,
-        gateway: data.checkout?.gateway,
-      });
-      openPayment(data.checkout, handleOutcome);
-      router.refresh();
+      const token = snapTokenForCheckout(data.checkout);
+      if (token && canEmbedSnap()) {
+        // Keep the card mounted and skip refresh/banner shift until Midtrans calls back.
+        setEmbedToken(token);
+      } else {
+        setFeedback({
+          type: "info",
+          text: `Transaksi ${data.payment.orderId} berhasil dibuat (${formatRupiah(data.payment.amount)}).`,
+          orderId: data.payment.orderId,
+          gateway: data.checkout?.gateway,
+        });
+        setPayingPlanId(null);
+        setEmbedToken(null);
+        openPayment(data.checkout, handleOutcome);
+        router.refresh();
+      }
     } catch (err) {
       setFeedback({
         type: "error",
@@ -122,6 +134,7 @@ export function MembershipSection({
 
   async function handleRetry(membershipId: string) {
     setBusyId(membershipId);
+    setEmbedToken(null); // the popup replaces a panel that is still open
     setFeedback(null);
     try {
       const res = await fetch("/api/payments/retry", {
@@ -182,7 +195,7 @@ export function MembershipSection({
   }
 
   return (
-    <div className="space-y-6">
+    <div id="beli-membership" className="scroll-mt-24 space-y-6">
       {feedback && (
         <div
           role={feedback.type === "error" ? "alert" : "status"}
@@ -237,7 +250,11 @@ export function MembershipSection({
                   className="mt-4 w-full"
                   disabled={busyId === plan.id}
                   aria-expanded={payingPlanId === plan.id}
-                  onClick={() => setPayingPlanId(payingPlanId === plan.id ? null : plan.id)}
+                  onClick={() => {
+                    if (embedToken) window.snap?.hide?.();
+                    setEmbedToken(null);
+                    setPayingPlanId(payingPlanId === plan.id ? null : plan.id);
+                  }}
                 >
                   Bayar Paket
                 </Button>
@@ -252,6 +269,14 @@ export function MembershipSection({
                     busy={busyId === plan.id}
                     onOnline={() => void handleCheckout(plan.id)}
                     onCash={() => void requestCash(plan.id, { planId: plan.id })}
+                    embedToken={embedToken}
+                    onEmbedOutcome={handleOutcome}
+                    onCloseEmbed={() => {
+                      window.snap?.hide?.();
+                      setEmbedToken(null);
+                      setPayingPlanId(null);
+                      router.refresh();
+                    }}
                   />
                 </div>
               )}
@@ -296,7 +321,8 @@ export function MembershipSection({
                 {m.status === "PENDING" && m.latestPayment?.cashOpenUntil && (
                   <div className="flex flex-wrap items-center gap-3">
                     <p className="text-sm text-amber-900">
-                      Menunggu pembayaran tunai di meja. Tunjukkan ke admin. Berlaku sampai{" "}
+                      Menunggu pembayaran tunai di meja. Tunjukkan kode{" "}
+                      <strong className="tracking-wider">{orderCode(m.latestPayment.orderId)}</strong> ke admin. Berlaku sampai{" "}
                       {formatJakartaTime(m.latestPayment.cashOpenUntil)} WIB.
                     </p>
                     <Button
@@ -319,7 +345,7 @@ export function MembershipSection({
                   <div className="flex flex-wrap gap-2">
                     {m.latestPayment?.status === "UNPAID" &&
                       !m.latestPayment.isCash &&
-                      process.env.NODE_ENV !== "production" && (
+                      PAYMENT_SIMULATION && (
                         <Button
                           variant="secondary"
                           disabled={busyId === m.latestPayment.orderId}
@@ -340,7 +366,16 @@ export function MembershipSection({
                     >
                       Bayar Ulang
                     </Button>
-                    {m.latestPayment?.onlineOpenUntil ? (
+                    {!m.latestPayment?.onlineOpenUntil && (
+                      <Button
+                        variant="outline"
+                        disabled={busyId === m.id}
+                        onClick={() => void requestCash(m.id, { userMembershipId: m.id })}
+                      >
+                        Bayar tunai di tempat
+                      </Button>
+                    )}
+                    {m.latestPayment && !m.latestPayment.isCash && (
                       <Button
                         variant="outline"
                         disabled={busyId === m.id}
@@ -349,19 +384,11 @@ export function MembershipSection({
                             m.id,
                             `/api/memberships/checkout/${m.latestPayment!.id}`,
                             { method: "DELETE" },
-                            "Pembayaran online dibatalkan. Sekarang kamu bisa bayar tunai di tempat."
+                            "Pesanan membership dibatalkan."
                           )
                         }
                       >
-                        Batalkan pembayaran
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        disabled={busyId === m.id}
-                        onClick={() => void requestCash(m.id, { userMembershipId: m.id })}
-                      >
-                        Bayar tunai di tempat
+                        {m.latestPayment.onlineOpenUntil ? "Batalkan pembayaran" : "Batalkan pesanan"}
                       </Button>
                     )}
                   </div>

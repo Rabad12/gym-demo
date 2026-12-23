@@ -4,7 +4,9 @@ import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
 import { syncPaymentFromGateway } from "@/lib/payment/sync";
+import { DONE_PAYMENT_STATUSES } from "@/lib/payment/types";
 import { prisma } from "@/lib/prisma";
+import { rateLimited } from "@/lib/rate-limit";
 
 const syncSchema = z.object({
   orderId: z
@@ -30,9 +32,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Transaksi tidak ditemukan." }, { status: 404 });
     }
 
-    // Midtrans has never heard of a cash order; our own record is the answer.
-    if (payment.paymentMethod === "CASH") {
+    // Midtrans has never heard of a cash order; final statuses will not change there either.
+    const isDone = DONE_PAYMENT_STATUSES.includes(
+      payment.status as (typeof DONE_PAYMENT_STATUSES)[number]
+    );
+    if (payment.paymentMethod === "CASH" || isDone) {
       return NextResponse.json({ status: payment.status });
+    }
+
+    // Two dashboard tabs poll every 10s each; 30 a minute leaves room for both plus manual checks.
+    if (rateLimited(`sync:${user.id}:${orderId}`, 30, 60_000)) {
+      return NextResponse.json(
+        { error: "Terlalu sering mengecek status. Coba lagi sebentar." },
+        { status: 429 }
+      );
     }
 
     const result = await syncPaymentFromGateway(orderId);

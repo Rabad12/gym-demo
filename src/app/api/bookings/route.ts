@@ -3,9 +3,11 @@ import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
 import { validateBookingAgainstSchedule } from "@/lib/booking";
-import { BOOKING_HOLD_MINUTES } from "@/lib/env";
+import { BOOKING_HOLD_MINUTES, MAX_UNPAID_BOOKINGS, MAX_UNPAID_BOOKINGS_PER_DAY } from "@/lib/env";
 import { ClientError } from "@/lib/errors";
-import { newOrderId, openCheckout } from "@/lib/payment/checkout";
+import { activeMembershipWhere } from "@/lib/membership";
+import { newOrderId, openCheckout, publicPayment } from "@/lib/payment/checkout";
+import { DONE_PAYMENT_STATUSES } from "@/lib/payment/types";
 import { prisma } from "@/lib/prisma";
 
 const createBookingSchema = z.object({
@@ -21,6 +23,17 @@ export async function POST(req: Request) {
     const body = createBookingSchema.parse(await req.json());
     const sessionStart = new Date(body.sessionStart);
     const sessionEnd = new Date(body.sessionEnd);
+
+    const membership = await prisma.userMembership.findFirst({
+      where: { userId: member.id, ...activeMembershipWhere(new Date()) },
+      select: { id: true },
+    });
+    if (!membership) {
+      return NextResponse.json(
+        { error: "Kamu perlu membership aktif untuk booking trainer. Beli paket dulu." },
+        { status: 403 }
+      );
+    }
 
     const trainer = await prisma.trainerProfile.findUnique({
       where: { id: body.trainerId },
@@ -96,6 +109,24 @@ export async function POST(req: Request) {
       if (ownClash) {
         throw new ClientError(`Kamu sudah punya sesi dengan ${ownClash.trainer.user.fullName} di jam itu.`, 409);
       }
+      const unpaid = await tx.trainerBooking.count({
+        where: { memberId: member.id, status: "PENDING_PAYMENT", holdExpiresAt: { gt: now } },
+      });
+      if (unpaid >= MAX_UNPAID_BOOKINGS) {
+        throw new ClientError(`Masih ada ${unpaid} sesi yang belum dibayar. Bayar atau batalkan dulu.`, 409);
+      }
+
+      // Cancelled and lapsed holds count too. A failed payment frees the slot at once, so it does not.
+      const unpaidToday = await tx.trainerBooking.count({
+        where: {
+          memberId: member.id,
+          createdAt: { gt: new Date(now.getTime() - 86_400_000) },
+          payments: { none: { status: { in: [...DONE_PAYMENT_STATUSES, "FAILED"] } } },
+        },
+      });
+      if (unpaidToday >= MAX_UNPAID_BOOKINGS_PER_DAY) {
+        throw new ClientError("Terlalu banyak booking yang tidak dibayar dalam 24 jam. Coba lagi besok.", 429);
+      }
 
       const createdBooking = await tx.trainerBooking.create({
         data: {
@@ -145,7 +176,7 @@ export async function POST(req: Request) {
         ]),
     });
 
-    return NextResponse.json({ booking, payment, checkout }, { status: 201 });
+    return NextResponse.json({ booking, payment: publicPayment(payment), checkout }, { status: 201 });
   } catch (err) {
     return handleApiError(err);
   }

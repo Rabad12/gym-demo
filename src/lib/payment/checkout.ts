@@ -26,7 +26,13 @@ export async function pendingMembershipFor(tx: Prisma.TransactionClient, userId:
       orderBy: { createdAt: "desc" },
     })) ??
     (await tx.userMembership.create({
-      data: { userId, planId: plan.id, snapshotPrice: plan.price, status: "PENDING" },
+      data: {
+        userId,
+        planId: plan.id,
+        snapshotPrice: plan.price,
+        snapshotDurationDays: plan.durationDays,
+        status: "PENDING",
+      },
     }))
   );
 }
@@ -114,4 +120,15 @@ export async function openCheckout(opts: {
     });
   }
   return checkout;
+}
+
+/** What the browser needs from a payment. The full row carries gateway payloads and keys. */
+export function publicPayment(payment: Payment) {
+  return {
+    id: payment.id,
+    orderId: payment.orderId,
+    amount: Number(payment.amount),
+    status: payment.status,
+    expiresAt: payment.expiresAt,
+  };
 }

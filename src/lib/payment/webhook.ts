@@ -1,7 +1,9 @@
 import { Prisma } from "@prisma/client";
+import { fitsSchedule } from "@/lib/booking";
+import { ClientError } from "@/lib/errors";
 import { computeMembershipPeriod } from "@/lib/membership";
 import { prisma } from "@/lib/prisma";
-import type { NormalizedWebhookEvent } from "./types";
+import { DONE_PAYMENT_STATUSES, type NormalizedWebhookEvent } from "./types";
 
 export interface WebhookProcessResult {
   handled: boolean;
@@ -10,14 +12,13 @@ export interface WebhookProcessResult {
   status: string;
 }
 
-const DONE_STATUSES = ["PAID", "REFUND_NEEDED", "REFUNDED"] as const;
-
 /**
  * Idempotent atomic payment processor (PRD Epic 4 FR-4.4).
  * Uses a single Prisma transaction to update Payment + Membership/Booking cleanly.
  */
 export async function processPaymentWebhook(
-  event: NormalizedWebhookEvent
+  event: NormalizedWebhookEvent,
+  options?: { requireUnpaid?: boolean }
 ): Promise<WebhookProcessResult> {
   return prisma.$transaction(async (tx) => {
     const payment = await tx.payment.findUnique({
@@ -36,7 +37,34 @@ export async function processPaymentWebhook(
       return { handled: false, alreadyProcessed: false, paymentId: "", status: "" };
     }
 
-    if (DONE_STATUSES.includes(payment.status as (typeof DONE_STATUSES)[number])) {
+    // Refund or chargeback at Midtrans after the order was paid. Admins see it in their notifications.
+    if (event.reversed && payment.status === "PAID") {
+      const { count } = await tx.payment.updateMany({
+        where: { id: payment.id, status: "PAID" },
+        data: { status: event.mappedStatus, rawPayload: event.rawPayload as Prisma.InputJsonValue },
+      });
+      if (count > 0 && event.mappedStatus === "REFUNDED") {
+        // shortcut: a renewal stacked after this membership keeps its own start date, move it by hand if that happens.
+        if (payment.userMembership) {
+          await tx.userMembership.updateMany({
+            where: { id: payment.userMembership.id, status: "ACTIVE" },
+            data: { status: "CANCELLED" },
+          });
+        }
+        if (payment.trainerBooking) {
+          await tx.trainerBooking.updateMany({
+            where: { id: payment.trainerBooking.id, status: "CONFIRMED", sessionStart: { gt: new Date() } },
+            data: { status: "CANCELLED", cancelReason: "Pembayaran dikembalikan lewat Midtrans" },
+          });
+        }
+      }
+      return { handled: true, alreadyProcessed: count === 0, paymentId: payment.id, status: event.mappedStatus };
+    }
+
+    const done = DONE_PAYMENT_STATUSES.includes(
+      payment.status as (typeof DONE_PAYMENT_STATUSES)[number]
+    );
+    if (done || (options?.requireUnpaid && payment.status !== "UNPAID")) {
       return {
         handled: true,
         alreadyProcessed: true,
@@ -48,7 +76,10 @@ export async function processPaymentWebhook(
     // Claim the row with a conditional update. Two copies of the same notification
     // racing each other: the second one finds count 0 and stops here.
     const claimed = await tx.payment.updateMany({
-      where: { id: payment.id, status: { notIn: [...DONE_STATUSES] } },
+      where: options?.requireUnpaid
+        // A cash request must still be open at the moment of the write, not just when it was read.
+        ? { id: payment.id, status: "UNPAID", expiresAt: { gt: new Date() } }
+        : { id: payment.id, status: { notIn: [...DONE_PAYMENT_STATUSES] } },
       data: {
         status: event.mappedStatus,
         paymentGatewayId:
@@ -86,6 +117,9 @@ export async function processPaymentWebhook(
       const booking = payment.trainerBooking;
 
       if (payment.referenceType === "MEMBERSHIP" && membership) {
+        if (options?.requireUnpaid && membership.status !== "PENDING") {
+          throw new ClientError("Membership sudah aktif atau dibatalkan. Jangan terima uangnya.", 409);
+        }
         if (membership.status === "ACTIVE") {
           // A second payment for the same membership (e.g. old + retry page both paid).
           needsRefund = true;
@@ -107,7 +141,7 @@ export async function processPaymentWebhook(
 
           const { startDate, endDate } = computeMembershipPeriod({
             existingActiveEndDate: latestActive?.endDate,
-            durationDays: membership.plan.durationDays,
+            durationDays: membership.snapshotDurationDays ?? membership.plan.durationDays,
             now,
           });
 
@@ -128,6 +162,8 @@ export async function processPaymentWebhook(
           booking.holdExpiresAt &&
           booking.sessionStart > now
         ) {
+          // Same member lock as POST /api/bookings, so revival cannot double-book across trainers.
+          await tx.user.update({ where: { id: booking.memberId }, data: { updatedAt: now } });
           // Expired holds still count in the DB overlap constraint, so release them first.
           await tx.trainerBooking.updateMany({
             where: {
@@ -147,7 +183,19 @@ export async function processPaymentWebhook(
               sessionEnd: { gt: booking.sessionStart },
             },
           });
-          canConfirm = !clash;
+          if (!clash) {
+            const [schedules, timeOff] = await Promise.all([
+              tx.trainerSchedule.findMany({ where: { trainerId: booking.trainerId } }),
+              tx.trainerTimeOff.findFirst({
+                where: {
+                  trainerId: booking.trainerId,
+                  startAt: { lt: booking.sessionEnd },
+                  endAt: { gt: booking.sessionStart },
+                },
+              }),
+            ]);
+            canConfirm = fitsSchedule(booking.sessionStart, booking.sessionEnd, schedules) && !timeOff;
+          }
         }
 
         if (canConfirm) {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
+import { PAYMENT_SIMULATION } from "@/lib/env";
 import { processPaymentWebhook } from "@/lib/payment/webhook";
 import { prisma } from "@/lib/prisma";
 
@@ -15,7 +16,7 @@ const simulateSchema = z.object({
  * when MIDTRANS_SERVER_KEY sandbox keys are not configured.
  */
 export async function POST(req: Request) {
-  if (process.env.NODE_ENV === "production") {
+  if (!PAYMENT_SIMULATION) {
     return NextResponse.json({ error: "Not Found" }, { status: 404 });
   }
 

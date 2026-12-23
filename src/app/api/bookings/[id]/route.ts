@@ -5,7 +5,7 @@ import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
 import { isRefundableCancel } from "@/lib/booking";
 import { ClientError } from "@/lib/errors";
-import { voidBookingOrders } from "@/lib/payment/cancel-online";
+import { closeOpenBookingPayments } from "@/lib/payment/cancel-online";
 import { prisma } from "@/lib/prisma";
 
 const updateBookingSchema = z.object({
@@ -64,6 +64,13 @@ export async function PATCH(
       );
     }
 
+    if (status === "COMPLETED" && booking.sessionEnd > new Date()) {
+      return NextResponse.json(
+        { error: "Sesi belum berakhir, jadi belum bisa ditandai selesai." },
+        { status: 400 }
+      );
+    }
+
     if (status === "CANCELLED" && !["PENDING_PAYMENT", "CONFIRMED"].includes(booking.status)) {
       return NextResponse.json(
         { error: "Sesi yang sudah selesai atau dibatalkan tidak dapat dibatalkan lagi." },
@@ -98,7 +105,8 @@ export async function PATCH(
       status === "CANCELLED" && isPaid && (byStaff || isRefundableCancel(booking.sessionStart));
 
     const unpaidCancel = status === "CANCELLED" && booking.status === "PENDING_PAYMENT";
-    if (unpaidCancel) await voidBookingOrders(id);
+    // Strict: if Midtrans will not void the order, the cancel is refused and nothing changes.
+    if (unpaidCancel) await closeOpenBookingPayments(id, new Date());
 
     const refund = await prisma.$transaction(async (tx) => {
       // Conditional on the status we checked, so a payment or second click in between cannot be overwritten.
@@ -106,6 +114,7 @@ export async function PATCH(
         where: { id, status: booking.status },
         data: {
           status,
+          ...(status === "CANCELLED" ? { cancelledById: actor.id } : {}),
           ...(byStaff ? { cancelReason: reason } : {}),
           // No hold left marks a cancel by a person, so a late payment is refunded, not revived.
           ...(unpaidCancel ? { holdExpiresAt: null } : {}),

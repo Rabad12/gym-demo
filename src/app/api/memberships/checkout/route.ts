@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/auth";
-import { openCheckout, openPaymentFor, pendingMembershipFor } from "@/lib/payment/checkout";
+import { openCheckout, openPaymentFor, pendingMembershipFor, publicPayment } from "@/lib/payment/checkout";
 import { prisma } from "@/lib/prisma";
 
 const checkoutSchema = z.object({
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           membership,
-          payment,
+          payment: publicPayment(payment),
           checkout: {
             gateway: "midtrans",
             token: null,
@@ -60,12 +60,12 @@ export async function POST(req: Request) {
       user,
       onFailed: () =>
         prisma.$transaction([
-          prisma.userMembership.update({
-            where: { id: membership.id },
+          prisma.userMembership.updateMany({
+            where: { id: membership.id, status: "PENDING" },
             data: { status: "CANCELLED" },
           }),
-          prisma.payment.update({
-            where: { id: payment.id },
+          prisma.payment.updateMany({
+            where: { id: payment.id, status: "UNPAID" },
             data: { status: "FAILED" },
           }),
         ]),
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         membership,
-        payment,
+        payment: publicPayment(payment),
         checkout,
       },
       { status: 201 }

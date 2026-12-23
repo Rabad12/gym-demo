@@ -2,6 +2,30 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function proxy(request: NextRequest) {
+  // TRACE echoes the request back and this app never uses it; refuse it before any other work.
+  if (request.method === "TRACE" || request.method === "TRACK") {
+    return new NextResponse(null, { status: 405 });
+  }
+
+  // Only scripts carrying this request's nonce run, plus the ones they load (Midtrans Snap).
+  const nonce = btoa(crypto.randomUUID());
+  const csp = [
+    // React needs eval in development only.
+    `script-src 'nonce-${nonce}' 'strict-dynamic'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "object-src 'none'",
+  ].join("; ");
+  // Next.js reads the nonce from this request header and puts it on its own scripts.
+  request.headers.set("Content-Security-Policy", csp);
+  request.headers.set("x-nonce", nonce);
+
+  const response = await refreshSession(request);
+  response.headers.set("Content-Security-Policy", csp);
+  return response;
+}
+
+async function refreshSession(request: NextRequest): Promise<NextResponse> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 

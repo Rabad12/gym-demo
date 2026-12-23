@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const tx = {
   payment: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   user: { update: vi.fn() },
-  userMembership: { findFirst: vi.fn(), update: vi.fn() },
+  userMembership: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   trainerBooking: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+  trainerSchedule: { findMany: vi.fn() },
+  trainerTimeOff: { findFirst: vi.fn() },
 };
 
 vi.mock("@/lib/prisma", () => ({
@@ -50,6 +52,10 @@ describe("processPaymentWebhook (PRD Epic 4)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     tx.payment.update.mockResolvedValue({ id: "pay-1", status: "PAID" });
     tx.payment.updateMany.mockResolvedValue({ count: 1 });
+    tx.trainerSchedule.findMany.mockResolvedValue(
+      [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({ dayOfWeek, startTime: "00:00", endTime: "23:59" }))
+    );
+    tx.trainerTimeOff.findFirst.mockResolvedValue(null);
   });
 
   it("revives a cancelled booking when its late payment arrives and the slot is free", async () => {
@@ -183,5 +189,85 @@ describe("processPaymentWebhook (PRD Epic 4)", () => {
 
     expect(result.alreadyProcessed).toBe(true);
     expect(tx.payment.update).not.toHaveBeenCalled();
+  });
+
+  it("ends the membership and an upcoming session when Midtrans took all the money back", async () => {
+    tx.payment.findUnique.mockResolvedValue({
+      ...bookingPayment("CONFIRMED"),
+      status: "PAID",
+      userMembership: { id: "m-1" },
+    });
+    const result = await processPaymentWebhook({ ...paidEvent, mappedStatus: "REFUNDED", reversed: true });
+
+    expect(result.status).toBe("REFUNDED");
+    expect(tx.userMembership.updateMany).toHaveBeenCalledWith({
+      where: { id: "m-1", status: "ACTIVE" },
+      data: { status: "CANCELLED" },
+    });
+    expect(tx.trainerBooking.updateMany.mock.calls[0][0].where).toMatchObject({ id: "booking-1", status: "CONFIRMED" });
+  });
+
+  it("keeps access after a partial refund", async () => {
+    tx.payment.findUnique.mockResolvedValue({ ...bookingPayment("CONFIRMED"), status: "PAID", userMembership: { id: "m-1" } });
+    await processPaymentWebhook({ ...paidEvent, reversed: true });
+
+    expect(tx.payment.updateMany.mock.calls[0][0].data.status).toBe("PAID");
+    expect(tx.userMembership.updateMany).not.toHaveBeenCalled();
+    expect(tx.trainerBooking.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("gives the duration that was ordered, not the plan's current one", async () => {
+    tx.payment.findUnique.mockResolvedValue({
+      ...bookingPayment("X"),
+      referenceType: "MEMBERSHIP",
+      trainerBooking: null,
+      userMembership: { id: "m-1", status: "PENDING", snapshotDurationDays: 30, plan: { durationDays: 365 } },
+    });
+    tx.userMembership.findFirst.mockResolvedValue(null);
+    await processPaymentWebhook(paidEvent);
+
+    const { startDate, endDate } = tx.userMembership.update.mock.calls[0][0].data;
+    expect(Math.round((endDate - startDate) / 86_400_000)).toBe(30);
+  });
+
+  it("refuses a cash confirm when the payment expired or the membership was cancelled in a race", async () => {
+    tx.payment.findUnique.mockResolvedValue({
+      id: "pay-cash",
+      userId: "user-1",
+      amount: 350000,
+      status: "EXPIRED",
+      referenceType: "MEMBERSHIP",
+      trainerBooking: null,
+      userMembership: { id: "m-1", status: "CANCELLED", plan: { durationDays: 30 } },
+    });
+    const expired = await processPaymentWebhook(paidEvent, { requireUnpaid: true });
+    expect(expired.alreadyProcessed).toBe(true);
+    expect(tx.payment.updateMany).not.toHaveBeenCalled();
+
+    tx.payment.findUnique.mockResolvedValue({
+      id: "pay-cash",
+      userId: "user-1",
+      amount: 350000,
+      status: "UNPAID",
+      referenceType: "MEMBERSHIP",
+      trainerBooking: null,
+      userMembership: { id: "m-1", status: "CANCELLED", plan: { durationDays: 30 } },
+    });
+    await expect(processPaymentWebhook(paidEvent, { requireUnpaid: true })).rejects.toMatchObject({ status: 409 });
+    expect(tx.userMembership.update).not.toHaveBeenCalled();
+  });
+
+  it("locks the member and checks time off/hours before reviving a cancelled booking", async () => {
+    tx.payment.findUnique.mockResolvedValue(bookingPayment("CANCELLED"));
+    tx.trainerBooking.findFirst.mockResolvedValue(null);
+    tx.trainerTimeOff.findFirst.mockResolvedValue({ id: "off-1" });
+
+    const result = await processPaymentWebhook(paidEvent);
+
+    expect(tx.user.update.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.trainerBooking.findFirst.mock.invocationCallOrder[0]
+    );
+    expect(tx.trainerBooking.update).not.toHaveBeenCalled();
+    expect(result.status).toBe("REFUND_NEEDED");
   });
 });

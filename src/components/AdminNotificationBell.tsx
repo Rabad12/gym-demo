@@ -87,7 +87,7 @@ export function AdminNotificationBell() {
                   <p
                     className={cn(
                       "text-sm",
-                      item.kind === "REFUND_NEEDED" ? "text-rose-800" : "text-slate-800",
+                      item.kind !== "PAYMENT" ? "text-rose-800" : "text-slate-800",
                       item.unseen && "font-semibold"
                     )}
                   >

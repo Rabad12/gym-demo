@@ -56,6 +56,15 @@ describe("getAdminNotifications", () => {
     expect(r.items[0].text).toContain("perlu refund");
   });
 
+  it("reports money that Midtrans took back", async () => {
+    db.payment.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { ...membershipPayment("c1", "2026-12-14T02:00:00Z"), status: "REFUNDED", updatedAt: new Date("2026-12-15T02:00:00Z") },
+    ]);
+    const r = await getAdminNotifications(null, now);
+    expect(r.items[0]).toMatchObject({ id: "reversed:c1", kind: "REVERSED" });
+    expect(r.items[0].text).toContain("dihentikan");
+  });
+
   it("only counts the last 7 days for an admin who never opened it", async () => {
     await getAdminNotifications(null, now);
     const since = new Date(now.getTime() - 7 * 86_400_000);
