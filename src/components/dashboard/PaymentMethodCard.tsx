@@ -45,7 +45,16 @@ export function PaymentMethodCard({
     container.dataset.snapToken = embedToken;
     payWithSnap(embedToken, (outcome) => outcomeRef.current?.(outcome), embedId);
     // Scroll to the payment panel only. Scrolling the whole card jumped back up to its header.
-    container.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const showPanel = () => container.scrollIntoView({ behavior: "smooth", block: "start" });
+    showPanel();
+    // Once its form loads, snap.js restyles the iframe and then calls window.scroll(0, 0). This runs right after that.
+    // Not disconnected on cleanup: StrictMode's second run returns early above and would leave no observer.
+    new MutationObserver((_, observer) => {
+      observer.disconnect();
+      // Already at the panel, scrollIntoView does nothing and the smooth scroll to the top goes on. Moving 1px stops it.
+      window.scrollBy({ top: -1, behavior: "instant" });
+      showPanel();
+    }).observe(container, { attributes: true, attributeFilter: ["style"], subtree: true });
   }, [embedToken, embedId]);
 
   return (
@@ -74,7 +83,7 @@ export function PaymentMethodCard({
           <div className="space-y-3">
             <div
               id={embedId}
-              className="w-full min-h-[520px] overflow-hidden rounded-lg border border-slate-200 [&>iframe]:w-full [&>iframe]:min-h-[520px] [&>iframe]:border-0"
+              className="w-full min-h-[520px] scroll-mt-24 overflow-hidden rounded-lg border border-slate-200 [&>iframe]:w-full [&>iframe]:min-h-[520px] [&>iframe]:border-0"
             />
             {onCloseEmbed && (
               <Button variant="outline" className="w-full" onClick={onCloseEmbed}>
