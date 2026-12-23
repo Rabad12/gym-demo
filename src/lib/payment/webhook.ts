@@ -37,6 +37,30 @@ export async function processPaymentWebhook(
       return { handled: false, alreadyProcessed: false, paymentId: "", status: "" };
     }
 
+    // Refund or chargeback at Midtrans after the order was paid. Admins see it in their notifications.
+    if (event.reversed && payment.status === "PAID") {
+      const { count } = await tx.payment.updateMany({
+        where: { id: payment.id, status: "PAID" },
+        data: { status: event.mappedStatus, rawPayload: event.rawPayload as Prisma.InputJsonValue },
+      });
+      if (count > 0 && event.mappedStatus === "REFUNDED") {
+        // shortcut: a renewal stacked after this membership keeps its own start date, move it by hand if that happens.
+        if (payment.userMembership) {
+          await tx.userMembership.updateMany({
+            where: { id: payment.userMembership.id, status: "ACTIVE" },
+            data: { status: "CANCELLED" },
+          });
+        }
+        if (payment.trainerBooking) {
+          await tx.trainerBooking.updateMany({
+            where: { id: payment.trainerBooking.id, status: "CONFIRMED", sessionStart: { gt: new Date() } },
+            data: { status: "CANCELLED", cancelReason: "Pembayaran dikembalikan lewat Midtrans" },
+          });
+        }
+      }
+      return { handled: true, alreadyProcessed: count === 0, paymentId: payment.id, status: event.mappedStatus };
+    }
+
     const done = DONE_PAYMENT_STATUSES.includes(
       payment.status as (typeof DONE_PAYMENT_STATUSES)[number]
     );
@@ -117,7 +141,7 @@ export async function processPaymentWebhook(
 
           const { startDate, endDate } = computeMembershipPeriod({
             existingActiveEndDate: latestActive?.endDate,
-            durationDays: membership.plan.durationDays,
+            durationDays: membership.snapshotDurationDays ?? membership.plan.durationDays,
             now,
           });
 

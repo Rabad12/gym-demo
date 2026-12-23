@@ -164,6 +164,14 @@ export function QrScannerPanel({
             <p className="font-bold text-base">
               {outcome.granted ? "AKSES DITERIMA (GRANTED)" : "AKSES DITOLAK (DENIED)"}
             </p>
+            {outcome.granted && outcome.memberName && (
+              <>
+                <p className="mt-1 text-2xl font-extrabold">{outcome.memberName}</p>
+                <p className="text-sm font-semibold">
+                  Pastikan ini orangnya. Kalau belum kenal, minta kartu identitas, karena QR bisa diteruskan ke orang lain.
+                </p>
+              </>
+            )}
             <p className="text-sm">{outcome.message}</p>
             {outcome.reason && (
               <p className="text-xs font-mono mt-1 opacity-80">

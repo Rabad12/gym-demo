@@ -10,9 +10,11 @@ import { CashPaymentsPanel } from "@/components/admin/CashPaymentsPanel";
 import { RefundDoneButton } from "@/components/admin/RefundDoneButton";
 import { Card } from "@/components/ui/primitives";
 import { getCurrentUser } from "@/lib/auth";
+import { isRefundableCancel } from "@/lib/booking";
+import { CANCEL_REFUND_HOURS } from "@/lib/env";
 import { cashRequestRows, listOpenCashRequests } from "@/lib/payment/cash";
 import { prisma } from "@/lib/prisma";
-import { startOfJakartaDay } from "@/lib/timezone";
+import { formatJakartaDateTime, startOfJakartaDay } from "@/lib/timezone";
 import { formatRupiah } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +29,7 @@ export default async function AdminPage({
   const user = await getCurrentUser();
   if (!user) redirect("/auth/signout");
   if (user.role !== Role.ADMIN) redirect("/dashboard");
+  if (user.mfaPending) redirect("/mfa");
 
   const now = new Date();
   const startOfDay = startOfJakartaDay(now);
@@ -68,7 +71,10 @@ export default async function AdminPage({
     }),
     prisma.payment.findMany({
       where: { status: "REFUND_NEEDED" },
-      include: { user: { select: { fullName: true, email: true } } },
+      include: {
+        user: { select: { fullName: true, email: true } },
+        trainerBooking: { include: { cancelledBy: { select: { fullName: true, role: true } } } },
+      },
       orderBy: { createdAt: "desc" },
       take: 50,
     }),
@@ -200,6 +206,23 @@ export default async function AdminPage({
                     paymentId={p.id}
                     label={`${p.user.fullName} ${formatRupiah(Number(p.amount))}`}
                   />
+                  {p.trainerBooking?.status === "CANCELLED" && (
+                    <p className="basis-full text-xs text-slate-600">
+                      Sesi {formatJakartaDateTime(p.trainerBooking.sessionStart)} · Dibatalkan{" "}
+                      {formatJakartaDateTime(p.trainerBooking.updatedAt)} oleh{" "}
+                      {p.trainerBooking.cancelledBy
+                        ? `${p.trainerBooking.cancelledBy.fullName} (${p.trainerBooking.cancelledBy.role})`
+                        : "sistem atau tidak tercatat"}
+                      {p.trainerBooking.cancelReason && ` · Alasan: ${p.trainerBooking.cancelReason}`}
+                      {p.trainerBooking.cancelReason &&
+                        !isRefundableCancel(p.trainerBooking.sessionStart, p.trainerBooking.updatedAt) && (
+                          <strong className="block text-rose-700">
+                            Dibatalkan kurang dari {CANCEL_REFUND_HOURS} jam sebelum sesi. Cek alasannya ke member dan
+                            trainer sebelum refund.
+                          </strong>
+                        )}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

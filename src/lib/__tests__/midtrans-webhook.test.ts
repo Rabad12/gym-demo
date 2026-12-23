@@ -73,10 +73,22 @@ describe("Midtrans webhook trusts the status API, not the body", () => {
     expect(processPaymentWebhook).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["refund", "REFUNDED"],
+    ["chargeback", "REFUNDED"],
+    ["partial_refund", "PAID"],
+    ["partial_chargeback", "PAID"],
+  ])("still asks Midtrans about a paid order, and reports a %s", async (transaction_status, mappedStatus) => {
+    findUnique.mockResolvedValueOnce({ id: "pay-1", status: "PAID" });
+    midtransSays(200, { order_id: `ORD-${transaction_status}`, status_code: "200", transaction_status });
+    await notify({ order_id: `ORD-${transaction_status}` });
+    expect(processPaymentWebhook.mock.calls[0][0]).toMatchObject({ mappedStatus, reversed: true });
+  });
+
   it("skips Midtrans for already-final orders and rate-limits repeated hits", async () => {
-    findUnique.mockResolvedValueOnce({ id: "pay-done", status: "PAID" });
+    findUnique.mockResolvedValueOnce({ id: "pay-done", status: "REFUNDED" });
     const done = await notify({ order_id: "ORD-DONE" });
-    expect(await done.json()).toMatchObject({ alreadyProcessed: true, status: "PAID" });
+    expect(await done.json()).toMatchObject({ alreadyProcessed: true, status: "REFUNDED" });
     expect(fetchMock).not.toHaveBeenCalled();
 
     findUnique.mockResolvedValue({ id: "pay-spam", status: "UNPAID" });

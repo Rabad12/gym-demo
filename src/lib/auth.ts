@@ -14,14 +14,18 @@ export class AuthError extends Error {
   }
 }
 
+/** mfaPending: an admin who has not entered an authenticator code in this session. */
+export type CurrentUser = User & { mfaPending: boolean };
+
 export async function syncSupabaseUserToDb(params: {
   id: string;
   email: string;
   fullName?: string;
   phoneNumber?: string | null;
 }): Promise<User> {
+  // Sign-up metadata is written by the user, also outside our register route, so it is limited here.
   const displayName =
-    params.fullName?.trim() || params.email.split("@")[0] || "Member Gym";
+    String(params.fullName ?? "").trim().slice(0, 100) || params.email.split("@")[0] || "Member Gym";
 
   return prisma.user.upsert({
     where: { id: params.id },
@@ -32,13 +36,13 @@ export async function syncSupabaseUserToDb(params: {
       id: params.id,
       email: params.email,
       fullName: displayName,
-      phoneNumber: params.phoneNumber ?? null,
+      phoneNumber: String(params.phoneNumber ?? "").trim().slice(0, 30) || null,
       role: Role.MEMBER,
     },
   });
 }
 
-export async function getCurrentUser(): Promise<User | null> {
+export async function getCurrentUser(): Promise<CurrentUser | null> {
   if (!isSupabaseConfigured()) {
     return null;
   }
@@ -59,7 +63,8 @@ export async function getCurrentUser(): Promise<User | null> {
   });
 
   if (dbUser) {
-    return dbUser.deletedAt ? null : dbUser;
+    if (dbUser.deletedAt) return null;
+    return { ...dbUser, mfaPending: dbUser.role === Role.ADMIN && claims.aal !== "aal2" };
   }
 
   // Auto-sync user signed in via Supabase Auth if not yet mirrored in public.users.
@@ -67,18 +72,22 @@ export async function getCurrentUser(): Promise<User | null> {
     | { full_name?: string; phone_number?: string }
     | undefined;
 
-  return await syncSupabaseUserToDb({
+  const user = await syncSupabaseUserToDb({
     id: claims.sub,
     email: claims.email,
     fullName: meta?.full_name,
     phoneNumber: meta?.phone_number ?? null,
   });
+  return { ...user, mfaPending: false };
 }
 
 export async function requireUser(): Promise<User> {
   const user = await getCurrentUser();
   if (!user) {
     throw new AuthError("Silakan login terlebih dahulu.", 401);
+  }
+  if (user.mfaPending) {
+    throw new AuthError("Masukkan kode authenticator dulu di halaman /mfa.", 403);
   }
   return user;
 }

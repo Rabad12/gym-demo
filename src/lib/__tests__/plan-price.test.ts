@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = {
   membershipPlan: { create: vi.fn(), update: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
-  $transaction: vi.fn(),
+  adminAuditLog: { create: vi.fn() },
+  $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(db)),
 };
 
 vi.mock("@/lib/prisma", () => ({ prisma: db }));

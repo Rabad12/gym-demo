@@ -10,9 +10,8 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: [
-          // Blocks clickjacking: nobody can frame the admin or member pages.
+          // Blocks clickjacking. The Content-Security-Policy is set per request in src/proxy.ts.
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           // The admin QR scanner needs the camera on this site only.
@@ -21,18 +20,6 @@ const nextConfig: NextConfig = {
         ],
       },
     ];
-  },
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "**.supabase.co",
-      },
-      {
-        protocol: "https",
-        hostname: "images.unsplash.com",
-      },
-    ],
   },
 };
 

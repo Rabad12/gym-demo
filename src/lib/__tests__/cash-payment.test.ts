@@ -184,6 +184,12 @@ describe("admin handles a cash request", () => {
     expect(processPaymentWebhook).not.toHaveBeenCalled();
   });
 
+  it("does not let an admin accept their own cash request", async () => {
+    db.payment.findUnique.mockResolvedValue(cashPayment({ userId: "user-1" }));
+    expect((await confirmRoute(req(), ctx)).status).toBe(403);
+    expect(processPaymentWebhook).not.toHaveBeenCalled();
+  });
+
   it("refuses a second confirm", async () => {
     processPaymentWebhook.mockResolvedValue({ alreadyProcessed: true, status: "PAID" });
     expect((await confirmRoute(req(), ctx)).status).toBe(409);

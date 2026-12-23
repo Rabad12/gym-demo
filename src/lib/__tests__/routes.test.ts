@@ -5,7 +5,7 @@ const db = {
   user: { findUnique: vi.fn(), update: vi.fn() },
   userMembership: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
   attendance: { create: vi.fn() },
-  trainerBooking: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() },
+  trainerBooking: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn(), count: vi.fn() },
   trainerProfile: { findUnique: vi.fn(), findMany: vi.fn() },
   trainerSchedule: { deleteMany: vi.fn(), createMany: vi.fn() },
   trainerTimeOff: { create: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
@@ -157,7 +157,7 @@ describe("booking cancel rules", () => {
       expect(res.status).toBe(200);
       expect((await res.json()).refund).toBe(false);
       expect(refunded()).toBe(false);
-      expect(db.trainerBooking.updateMany.mock.calls.at(-1)![0].data).toEqual({ status: "CANCELLED" });
+      expect(db.trainerBooking.updateMany.mock.calls.at(-1)![0].data).toEqual({ status: "CANCELLED", cancelledById: "member-1" });
     }
   });
 
@@ -179,8 +179,22 @@ describe("booking cancel rules", () => {
     expect(refunded()).toBe(true);
     expect(db.trainerBooking.updateMany).toHaveBeenCalledWith({
       where: { id: "booking-1", status: "CONFIRMED" },
-      data: { status: "CANCELLED", cancelReason: "Sakit" },
+      data: { status: "CANCELLED", cancelledById: "trainer-user", cancelReason: "Sakit" },
     });
+  });
+
+  it("lets the trainer or an admin complete a session only after it ended", async () => {
+    const complete = () =>
+      patchBooking(json({ status: "COMPLETED" }), { params: Promise.resolve({ id: "booking-1" }) });
+    for (const [id, role] of [["trainer-user", "TRAINER"], ["admin-1", "ADMIN"]]) {
+      Object.assign(actor, { id, role });
+      booking(-0.5, { sessionEnd: new Date(Date.now() + 0.5 * HOUR) });
+      expect((await complete()).status).toBe(400);
+      expect(db.trainerBooking.updateMany).not.toHaveBeenCalled();
+      booking(-1, { sessionEnd: new Date(Date.now() - 1000) });
+      expect((await complete()).status).toBe(200);
+      db.trainerBooking.updateMany.mockClear();
+    }
   });
 
   it("stops without refund when the booking changed in between or was already cancelled", async () => {
@@ -199,7 +213,7 @@ describe("booking cancel rules", () => {
     expect(closeOpenBookingPayments).toHaveBeenCalledWith("booking-1", expect.any(Date));
     expect(db.trainerBooking.updateMany).toHaveBeenCalledWith({
       where: { id: "booking-1", status: "PENDING_PAYMENT" },
-      data: { status: "CANCELLED", holdExpiresAt: null },
+      data: { status: "CANCELLED", cancelledById: "member-1", holdExpiresAt: null },
     });
     expect(db.payment.updateMany).toHaveBeenCalledWith({
       where: { trainerBookingId: "booking-1", status: "UNPAID" },
@@ -266,6 +280,30 @@ describe("booking create", () => {
     expect(JSON.stringify(where)).toContain("holdExpiresAt");
     // Locked first, so two tabs booking at once are checked one after the other.
     expect(db.user.update.mock.invocationCallOrder[0]).toBeLessThan(db.trainerBooking.findFirst.mock.invocationCallOrder[0]);
+  });
+
+  it("refuses a fourth unpaid session, so one member cannot hold every slot for free", async () => {
+    db.trainerBooking.findFirst.mockResolvedValue(null);
+    db.trainerBooking.count.mockResolvedValue(3);
+    const res = await createBooking(json(body));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("belum dibayar");
+    expect(db.trainerBooking.create).not.toHaveBeenCalled();
+    expect(db.trainerBooking.count.mock.calls[0][0].where).toEqual({
+      memberId: "member-1",
+      status: "PENDING_PAYMENT",
+      holdExpiresAt: { gt: expect.any(Date) },
+    });
+  });
+
+  it("refuses more holds after six unpaid sessions in 24 hours, even when they were cancelled", async () => {
+    db.trainerBooking.findFirst.mockResolvedValue(null);
+    db.trainerBooking.count.mockResolvedValueOnce(0).mockResolvedValueOnce(6);
+    expect((await createBooking(json(body))).status).toBe(429);
+    expect(db.trainerBooking.create).not.toHaveBeenCalled();
+    const { where } = db.trainerBooking.count.mock.calls[1][0];
+    expect(where.status).toBeUndefined();
+    expect(where.payments.none.status.in).toEqual(["PAID", "REFUND_NEEDED", "REFUNDED", "FAILED"]);
   });
 });
 

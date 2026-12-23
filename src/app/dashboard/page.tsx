@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Shield, Wrench } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
@@ -47,6 +48,7 @@ export default async function DashboardPage({
   if (user.role === "TRAINER") {
     redirect("/trainer");
   }
+  if (user.mfaPending) redirect("/mfa");
 
   const resolvedSearch = await searchParams;
   const now = new Date();
@@ -354,7 +356,7 @@ export default async function DashboardPage({
           pageCount={bookingPageCount}
         />
 
-        <MidtransSnapScript />
+        <MidtransSnapScript nonce={(await headers()).get("x-nonce") ?? undefined} />
         <PaymentWatcher orderIds={openOrderIds} recentPaidOrderIds={recentPaidOrderIds} nextExpiryMs={nextExpiryMs} />
 
         <AttendanceCalendar

@@ -1,7 +1,7 @@
 const AUTH_ERROR_MESSAGES: Array<[RegExp, string]> = [
   [
     /email rate limit exceeded/i,
-    "Terlalu banyak email konfirmasi terkirim dari server Supabase (batas bawaan ±2 email/jam). Matikan opsi \"Confirm email\" di Dashboard Supabase → Authentication → Providers → Email, atau tunggu ±1 jam lalu coba lagi.",
+    "Terlalu banyak email terkirim. Coba lagi sekitar 1 jam lagi.",
   ],
   [
     /user already registered/i,
@@ -9,7 +9,7 @@ const AUTH_ERROR_MESSAGES: Array<[RegExp, string]> = [
   ],
   [
     /email not confirmed/i,
-    "Email belum dikonfirmasi. Buka link di inbox, atau matikan opsi \"Confirm email\" di Dashboard Supabase.",
+    "Email belum dikonfirmasi. Buka link di inbox atau folder spam.",
   ],
   [
     /invalid login credentials/i,

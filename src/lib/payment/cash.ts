@@ -3,6 +3,7 @@ import { CASH_REQUEST_MINUTES } from "@/lib/env";
 import { ClientError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import { formatJakartaTime } from "@/lib/timezone";
+import { orderCode } from "@/lib/utils";
 import { newOrderId } from "./checkout";
 import { processPaymentWebhook } from "./webhook";
 
@@ -64,6 +65,9 @@ export async function confirmCash(opts: { paymentId: string; adminId: string; no
     include: { userMembership: true, user: { select: { deletedAt: true } } },
   });
   if (!payment) throw new ClientError("Permintaan tidak ditemukan.", 404);
+  if (payment.userId === opts.adminId) {
+    throw new ClientError("Permintaan tunai milikmu sendiri harus diterima admin lain.", 403);
+  }
   if (payment.user.deletedAt) throw new ClientError("Akun member ini sudah dihapus. Jangan terima uangnya.", 409);
   if (payment.paymentMethod !== "CASH" || payment.status !== "UNPAID") {
     throw new ClientError("Permintaan tunai ini sudah tidak aktif.", 409);
@@ -120,6 +124,7 @@ export function listOpenCashRequests(now: Date) {
     },
     select: {
       id: true,
+      orderId: true,
       amount: true,
       createdAt: true,
       expiresAt: true,
@@ -134,6 +139,7 @@ export function listOpenCashRequests(now: Date) {
 export function cashRequestRows(rows: Awaited<ReturnType<typeof listOpenCashRequests>>) {
   return rows.map((p) => ({
     paymentId: p.id,
+    code: orderCode(p.orderId),
     memberName: p.user.fullName,
     planName: p.userMembership?.plan.name ?? "Membership",
     amount: Number(p.amount),

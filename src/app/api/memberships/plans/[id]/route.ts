@@ -19,7 +19,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireRole([Role.ADMIN]);
+    const admin = await requireRole([Role.ADMIN]);
     const { id } = await context.params;
     const body = updatePlanSchema.parse(await req.json());
 
@@ -44,16 +44,20 @@ export async function PATCH(
         ...(body.isActive === false ? { isPopular: false } : {}),
     };
 
-    // Hanya satu paket yang boleh populer: lepas yang lama dalam transaksi yang sama.
-    const plan = body.isPopular
-      ? await prisma.$transaction(async (tx) => {
-          await tx.membershipPlan.updateMany({
-            where: { isPopular: true, NOT: { id } },
-            data: { isPopular: false },
-          });
-          return tx.membershipPlan.update({ where: { id }, data });
-        })
-      : await prisma.membershipPlan.update({ where: { id }, data });
+    const plan = await prisma.$transaction(async (tx) => {
+      // Hanya satu paket yang boleh populer: lepas yang lama dalam transaksi yang sama.
+      if (body.isPopular) {
+        await tx.membershipPlan.updateMany({
+          where: { isPopular: true, NOT: { id } },
+          data: { isPopular: false },
+        });
+      }
+      const updated = await tx.membershipPlan.update({ where: { id }, data });
+      await tx.adminAuditLog.create({
+        data: { adminId: admin.id, action: "PLAN_UPDATE", targetId: id, details: data },
+      });
+      return updated;
+    });
 
     return NextResponse.json({ plan });
   } catch (err) {

@@ -38,13 +38,21 @@ export default function RegisterPage() {
       });
 
       const payload = (await res.json().catch(() => null)) as
-        | { error?: string }
+        | { error?: string; needsConfirmation?: boolean }
         | null;
 
       if (!res.ok) {
         setStatusMsg({
           type: "error",
           text: translateAuthError(payload?.error),
+        });
+        return;
+      }
+
+      if (payload?.needsConfirmation) {
+        setStatusMsg({
+          type: "success",
+          text: "Cek email kamu dan buka link konfirmasinya. Kalau tidak ada, cek folder spam, atau masuk kalau email ini sudah punya akun.",
         });
         return;
       }

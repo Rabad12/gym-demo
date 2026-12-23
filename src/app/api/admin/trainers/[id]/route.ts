@@ -20,7 +20,7 @@ type Params = { params: Promise<{ id: string }> };
 // Edit trainer: nama, spesialisasi, tarif, bio, status aktif, dan foto (opsional).
 export async function PATCH(req: Request, { params }: Params) {
   try {
-    await requireRole([Role.ADMIN]);
+    const actor = await requireRole([Role.ADMIN]);
     const { id } = await params;
 
     const profile = await prisma.trainerProfile.findUnique({
@@ -87,6 +87,14 @@ export async function PATCH(req: Request, { params }: Params) {
             ...(newPhotoUrl ? { photoUrl: newPhotoUrl } : {}),
           },
         });
+        await tx.adminAuditLog.create({
+          data: {
+            adminId: actor.id,
+            action: "TRAINER_UPDATE",
+            targetId: profile.user.id,
+            details: { fullName: body.fullName, hourlyRate: body.hourlyRate, isAvailable },
+          },
+        });
       });
     } catch (err) {
       if (newPhotoPath) await admin.storage.from(PHOTO_BUCKET).remove([newPhotoPath]);
@@ -113,7 +121,7 @@ export async function PATCH(req: Request, { params }: Params) {
 // Hapus trainer = nonaktifkan akun (soft delete). Riwayat booking tetap aman.
 export async function DELETE(_req: Request, { params }: Params) {
   try {
-    await requireRole([Role.ADMIN]);
+    const actor = await requireRole([Role.ADMIN]);
     const { id } = await params;
 
     const profile = await prisma.trainerProfile.findUnique({
@@ -153,6 +161,9 @@ export async function DELETE(_req: Request, { params }: Params) {
       prisma.trainerProfile.update({
         where: { id },
         data: { isAvailable: false },
+      }),
+      prisma.adminAuditLog.create({
+        data: { adminId: actor.id, action: "TRAINER_DELETE", targetId: profile.user.id },
       }),
     ]);
 

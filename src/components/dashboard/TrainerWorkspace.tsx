@@ -110,7 +110,7 @@ export function TrainerWorkspace({
             <Badge tone="sky">{SESSION_STATUS_LABEL.COMPLETED}</Badge>
           ) : (
             <div className="flex items-center gap-1">
-              {canComplete && (
+              {canComplete && session.sessionEnd <= nowIso && (
                 <Button disabled={busy} onClick={() => void updateSession(session, { status: "COMPLETED" })}>
                   Selesai
                 </Button>

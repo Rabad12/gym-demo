@@ -5,6 +5,11 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
+/** Last part of an order number: short enough to read out at the desk. */
+export function orderCode(orderId: string): string {
+  return orderId.slice(-8);
+}
+
 export function formatRupiah(amount: number | string): string {
   const numeric = typeof amount === "string" ? Number(amount) : amount;
   if (!Number.isFinite(numeric)) return "Rp 0";

@@ -25,7 +25,8 @@ export async function POST(req: Request) {
     if (!known) {
       return NextResponse.json({ handled: false, alreadyProcessed: false, paymentId: "", status: "" });
     }
-    if (DONE_PAYMENT_STATUSES.includes(known.status as (typeof DONE_PAYMENT_STATUSES)[number])) {
+    // A paid order can still be refunded or charged back, so PAID goes on to Midtrans.
+    if (known.status !== "PAID" && DONE_PAYMENT_STATUSES.includes(known.status as (typeof DONE_PAYMENT_STATUSES)[number])) {
       return NextResponse.json({ handled: true, alreadyProcessed: true, paymentId: known.id, status: known.status });
     }
     if (rateLimited(`webhook:${order_id}`, 10, 60_000)) {

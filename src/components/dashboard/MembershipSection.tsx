@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { Badge, Button, Card } from "@/components/ui/primitives";
 import { CheckPaymentButton } from "@/components/dashboard/CheckPaymentButton";
 import { PaymentMethodCard } from "@/components/dashboard/PaymentMethodCard";
+import { PAYMENT_SIMULATION } from "@/lib/env";
 import { canEmbedSnap, openPayment, snapOutcomeMessage, snapTokenForCheckout, type SnapOutcome } from "@/lib/payment/snap";
 import { formatJakartaDateTime, formatJakartaTime } from "@/lib/timezone";
-import { formatRupiah } from "@/lib/utils";
+import { formatRupiah, orderCode } from "@/lib/utils";
 
 export interface PlanItem {
   id: string;
@@ -320,7 +321,8 @@ export function MembershipSection({
                 {m.status === "PENDING" && m.latestPayment?.cashOpenUntil && (
                   <div className="flex flex-wrap items-center gap-3">
                     <p className="text-sm text-amber-900">
-                      Menunggu pembayaran tunai di meja. Tunjukkan ke admin. Berlaku sampai{" "}
+                      Menunggu pembayaran tunai di meja. Tunjukkan kode{" "}
+                      <strong className="tracking-wider">{orderCode(m.latestPayment.orderId)}</strong> ke admin. Berlaku sampai{" "}
                       {formatJakartaTime(m.latestPayment.cashOpenUntil)} WIB.
                     </p>
                     <Button
@@ -343,7 +345,7 @@ export function MembershipSection({
                   <div className="flex flex-wrap gap-2">
                     {m.latestPayment?.status === "UNPAID" &&
                       !m.latestPayment.isCash &&
-                      process.env.NODE_ENV !== "production" && (
+                      PAYMENT_SIMULATION && (
                         <Button
                           variant="secondary"
                           disabled={busyId === m.latestPayment.orderId}

@@ -9,6 +9,7 @@ import { formatRupiah } from "@/lib/utils";
 
 interface CashRequest {
   paymentId: string;
+  code: string;
   memberName: string;
   planName: string;
   amount: number;
@@ -33,7 +34,7 @@ export function CashPaymentsPanel({ requests, showEmpty = false }: { requests: C
   async function act(r: CashRequest, action: "confirm" | "cancel") {
     const question =
       action === "confirm"
-        ? `Uang tunai ${formatRupiah(r.amount)} dari ${r.memberName} sudah diterima? Membership langsung aktif.`
+        ? `Uang tunai ${formatRupiah(r.amount)} dari ${r.memberName} (kode ${r.code}) sudah diterima? Membership langsung aktif.`
         : `Tolak permintaan tunai ${r.memberName}? Pesanan membership-nya dibatalkan.`;
     if (!window.confirm(question)) return;
     setBusy(true);
@@ -81,7 +82,7 @@ export function CashPaymentsPanel({ requests, showEmpty = false }: { requests: C
       {notice}
       <Card className="space-y-3 border-amber-200">
         <h2 className="text-lg font-bold text-slate-900">Menunggu pembayaran tunai ({requests.length})</h2>
-        <p className="text-sm text-slate-600">Klik &ldquo;Terima tunai&rdquo; hanya setelah uangnya kamu pegang.</p>
+        <p className="text-sm text-slate-600">Klik &ldquo;Terima tunai&rdquo; hanya setelah uangnya kamu pegang dan kodenya sama dengan di layar member.</p>
         {error && (
           <p role="alert" className="text-sm text-rose-700">
             {error}
@@ -92,6 +93,9 @@ export function CashPaymentsPanel({ requests, showEmpty = false }: { requests: C
             <li key={r.paymentId} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div>
                 <p className="font-semibold text-slate-900">{r.memberName}</p>
+                <p className="text-slate-900">
+                  Kode: <span className="font-bold tracking-wider">{r.code}</span>
+                </p>
                 <p className="text-slate-600">
                   {r.planName} · <span className="font-semibold text-slate-900">{formatRupiah(r.amount)}</span>
                 </p>

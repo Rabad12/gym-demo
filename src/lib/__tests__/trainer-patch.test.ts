@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const db = {
   trainerProfile: { findUnique: vi.fn(), update: vi.fn() },
   user: { update: vi.fn() },
+  adminAuditLog: { create: vi.fn() },
   $transaction: vi.fn(),
 };
 db.$transaction.mockImplementation((fn: (tx: typeof db) => unknown) => fn(db));

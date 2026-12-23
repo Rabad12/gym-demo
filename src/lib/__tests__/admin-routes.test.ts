@@ -7,6 +7,7 @@ const db = {
   payment: { findUnique: vi.fn(), updateMany: vi.fn() },
   membershipPlan: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   landingContent: { upsert: vi.fn() },
+  adminAuditLog: { create: vi.fn() },
   $transaction: vi.fn(),
 };
 db.$transaction.mockImplementation((arg: unknown) =>
@@ -98,6 +99,16 @@ describe("new trainer account needs shifts", () => {
   };
   const shift = (startTime: string, endTime: string) => ({ dayOfWeek: 1, startTime, endTime });
 
+  it("refuses a password shorter than the 8 characters members need", async () => {
+    const form = new FormData();
+    for (const [k, v] of Object.entries({
+      fullName: "Budi Coach", email: "b@x.id", password: "rahasia", specialization: "Strength", hourlyRate: "100000",
+    })) form.set(k, v);
+    const res = await createTrainerAccount(new Request("http://localhost/test", { method: "POST", body: form }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).issues[0].path).toBe("password");
+  });
+
   it.each([
     ["missing", undefined],
     ["not JSON", "{oops"],
@@ -182,6 +193,13 @@ describe("admin plan popular flag", () => {
     expect(db.membershipPlan.updateMany).toHaveBeenCalledWith({
       where: { isPopular: true, NOT: { id: "p1" } },
       data: { isPopular: false },
+    });
+  });
+
+  it("records which admin changed a price", async () => {
+    await patchPlan(jsonRequest({ price: 1000 }), ctx("p1"));
+    expect(db.adminAuditLog.create).toHaveBeenCalledWith({
+      data: { adminId: "admin-1", action: "PLAN_UPDATE", targetId: "p1", details: { price: 1000 } },
     });
   });
 });

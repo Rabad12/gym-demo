@@ -16,7 +16,11 @@ export function mapMidtransTransactionStatus(
   if (status === "capture") {
     return fraud === "challenge" ? "UNPAID" : "PAID";
   }
-  if (status === "settlement") {
+  if (status === "refund" || status === "chargeback") {
+    return "REFUNDED";
+  }
+  // After a partial return the gym still holds the rest, so the order stays paid.
+  if (status === "settlement" || status === "partial_refund" || status === "partial_chargeback") {
     return "PAID";
   }
   if (status === "pending") {

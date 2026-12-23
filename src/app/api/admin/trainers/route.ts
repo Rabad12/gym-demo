@@ -11,7 +11,7 @@ import { parseSchedulesField } from "@/lib/trainer-schedule";
 const createTrainerSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
   email: z.string().trim().toLowerCase().email(),
-  password: z.string().min(6).max(72),
+  password: z.string().min(8, "Password minimal 8 karakter.").max(72),
   specialization: z.string().trim().min(2).max(150),
   bio: z.string().trim().max(1500).optional(),
   hourlyRate: z.coerce.number().int("Tarif harus rupiah bulat, tanpa desimal.").positive(),
@@ -21,7 +21,7 @@ const createTrainerSchema = z.object({
 // Semua langkah dirollback jika ada yang gagal agar tidak tersisa akun yatim.
 export async function POST(req: Request) {
   try {
-    await requireRole([Role.ADMIN]);
+    const actor = await requireRole([Role.ADMIN]);
 
     const form = await req.formData();
     const body = createTrainerSchema.parse({
@@ -102,6 +102,14 @@ export async function POST(req: Request) {
             email: body.email,
             fullName: body.fullName,
             role: Role.TRAINER,
+          },
+        });
+        await tx.adminAuditLog.create({
+          data: {
+            adminId: actor.id,
+            action: "TRAINER_CREATE",
+            targetId: userId,
+            details: { email: body.email, fullName: body.fullName, hourlyRate: body.hourlyRate },
           },
         });
         return tx.trainerProfile.create({

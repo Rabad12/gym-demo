@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Calendar, Clock, X } from "lucide-react";
 import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
 import { isRefundableCancel, lastBookableDate } from "@/lib/booking";
-import { BOOKING_MAX_DAYS, BOOKING_MIN_LEAD_HOURS, CANCEL_REFUND_HOURS } from "@/lib/env";
+import { BOOKING_MAX_DAYS, BOOKING_MIN_LEAD_HOURS, CANCEL_REFUND_HOURS, PAYMENT_SIMULATION } from "@/lib/env";
 import { CheckPaymentButton } from "@/components/dashboard/CheckPaymentButton";
 import { PaymentMethodCard } from "@/components/dashboard/PaymentMethodCard";
 import { canEmbedSnap, openPayment, snapOutcomeMessage, snapTokenForCheckout } from "@/lib/payment/snap";
@@ -282,7 +282,7 @@ export function TrainerBookingSection({
       }`}
     >
       <span>{feedback.text}</span>
-      {feedback.orderId && feedback.gateway === "mock" && (
+      {feedback.orderId && feedback.gateway === "mock" && PAYMENT_SIMULATION && (
         <Button
           variant="secondary"
           disabled={submitting}
@@ -573,7 +573,7 @@ export function TrainerBookingSection({
                 <div className="flex flex-wrap gap-2">
                   {b.status === "PENDING_PAYMENT" &&
                     b.latestOrderId &&
-                    process.env.NODE_ENV !== "production" && (
+                    PAYMENT_SIMULATION && (
                       <Button
                         variant="secondary"
                         disabled={submitting}

@@ -26,7 +26,13 @@ export async function pendingMembershipFor(tx: Prisma.TransactionClient, userId:
       orderBy: { createdAt: "desc" },
     })) ??
     (await tx.userMembership.create({
-      data: { userId, planId: plan.id, snapshotPrice: plan.price, status: "PENDING" },
+      data: {
+        userId,
+        planId: plan.id,
+        snapshotPrice: plan.price,
+        snapshotDurationDays: plan.durationDays,
+        status: "PENDING",
+      },
     }))
   );
 }

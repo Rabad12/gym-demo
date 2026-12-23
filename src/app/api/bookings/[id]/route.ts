@@ -64,6 +64,13 @@ export async function PATCH(
       );
     }
 
+    if (status === "COMPLETED" && booking.sessionEnd > new Date()) {
+      return NextResponse.json(
+        { error: "Sesi belum berakhir, jadi belum bisa ditandai selesai." },
+        { status: 400 }
+      );
+    }
+
     if (status === "CANCELLED" && !["PENDING_PAYMENT", "CONFIRMED"].includes(booking.status)) {
       return NextResponse.json(
         { error: "Sesi yang sudah selesai atau dibatalkan tidak dapat dibatalkan lagi." },
@@ -107,6 +114,7 @@ export async function PATCH(
         where: { id, status: booking.status },
         data: {
           status,
+          ...(status === "CANCELLED" ? { cancelledById: actor.id } : {}),
           ...(byStaff ? { cancelReason: reason } : {}),
           // No hold left marks a cancel by a person, so a late payment is refunded, not revived.
           ...(unpaidCancel ? { holdExpiresAt: null } : {}),

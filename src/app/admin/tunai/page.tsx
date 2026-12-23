@@ -12,6 +12,7 @@ export default async function AdminCashPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/auth/signout");
   if (user.role !== Role.ADMIN) redirect("/dashboard");
+  if (user.mfaPending) redirect("/mfa");
 
   const requests = cashRequestRows(await listOpenCashRequests(new Date()));
 

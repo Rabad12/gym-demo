@@ -1,10 +1,11 @@
+import { REVERSED_STATUSES } from "./payment/types";
 import { prisma } from "./prisma";
 import { formatJakartaDateTime } from "./timezone";
 import { formatRupiah } from "./utils";
 
 export interface AdminNotification {
   id: string;
-  kind: "PAYMENT" | "REFUND_NEEDED";
+  kind: "PAYMENT" | "REFUND_NEEDED" | "REVERSED";
   at: string;
   text: string;
   unseen: boolean;
@@ -16,6 +17,7 @@ const MAX_ITEMS = 20;
 const paymentSelect = {
   id: true,
   amount: true,
+  status: true,
   paidAt: true,
   updatedAt: true,
   user: { select: { fullName: true } },
@@ -36,7 +38,7 @@ export async function getAdminNotifications(
 ): Promise<{ unseen: number; items: AdminNotification[] }> {
   const since = new Date(now.getTime() - WINDOW_MS);
 
-  const [paid, refunds] = await Promise.all([
+  const [paid, refunds, reversed] = await Promise.all([
     prisma.payment.findMany({
       where: { status: "PAID", paidAt: { gte: since } },
       orderBy: { paidAt: "desc" },
@@ -46,6 +48,15 @@ export async function getAdminNotifications(
     // Same status the admin page's "Perlu refund manual" list reads.
     prisma.payment.findMany({
       where: { status: "REFUND_NEEDED", updatedAt: { gte: since } },
+      orderBy: { updatedAt: "desc" },
+      take: 50,
+      select: paymentSelect,
+    }),
+    prisma.payment.findMany({
+      where: {
+        updatedAt: { gte: since },
+        OR: REVERSED_STATUSES.map((s) => ({ rawPayload: { path: ["transaction_status"], equals: s } })),
+      },
       orderBy: { updatedAt: "desc" },
       take: 50,
       select: paymentSelect,
@@ -68,6 +79,15 @@ export async function getAdminNotifications(
       text: p.trainerBooking
         ? `Sesi ${p.user.fullName} × ${p.trainerBooking.trainer.user.fullName} ${formatJakartaDateTime(p.trainerBooking.sessionStart)} tidak bisa dipakai, perlu refund`
         : `Pembayaran ${p.userMembership?.plan.name ?? "membership"} dari ${p.user.fullName} tidak bisa dipakai, perlu refund`,
+    })),
+    ...reversed.map((p) => ({
+      id: `reversed:${p.id}`,
+      kind: "REVERSED" as const,
+      at: p.updatedAt.toISOString(),
+      text:
+        p.status === "REFUNDED"
+          ? `Uang ${p.user.fullName} ${formatRupiah(Number(p.amount))} ditarik kembali lewat Midtrans. Membership atau sesinya dihentikan.`
+          : `Sebagian uang ${p.user.fullName} (dari ${formatRupiah(Number(p.amount))}) ditarik kembali lewat Midtrans. Cek di dashboard Midtrans.`,
     })),
   ];
 
