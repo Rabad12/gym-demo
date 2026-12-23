@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api-response";
-import { PAYMENT_WINDOW_MINUTES } from "@/lib/env";
+import { expireUnpaidOrders } from "@/lib/payment/expire";
 import { prisma } from "@/lib/prisma";
-
-// Membership PENDING yang checkout-nya lebih dari 15 menit tidak akan dibayar lagi (Midtrans sudah expire).
-const PENDING_CHECKOUT_MS = PAYMENT_WINDOW_MINUTES * 60 * 1000;
 
 export async function GET(req: Request) {
   try {
@@ -19,47 +16,22 @@ export async function GET(req: Request) {
 
     const now = new Date();
 
-    const [expiredMemberships, releasedBookings, expiredPayments, abandonedCheckouts] =
-      await prisma.$transaction([
-        prisma.userMembership.updateMany({
-          where: {
-            status: "ACTIVE",
-            endDate: { lt: now },
-          },
-          data: { status: "EXPIRED" },
-        }),
-        prisma.trainerBooking.updateMany({
-          where: {
-            status: "PENDING_PAYMENT",
-            holdExpiresAt: { lt: now },
-          },
-          data: { status: "CANCELLED" },
-        }),
-        prisma.payment.updateMany({
-          where: {
-            status: "UNPAID",
-            expiresAt: { lt: now },
-          },
-          data: { status: "EXPIRED" },
-        }),
-        prisma.userMembership.updateMany({
-          where: {
-            status: "PENDING",
-            createdAt: { lt: new Date(now.getTime() - PENDING_CHECKOUT_MS) },
-            // The membership can be older than its latest payment ("Bayar Ulang" or a cash request at the desk).
-            payments: { none: { status: "UNPAID", expiresAt: { gt: now } } },
-          },
-          data: { status: "CANCELLED" },
-        }),
-      ]);
+    const [expiredMemberships, unpaid] = await Promise.all([
+      prisma.userMembership.updateMany({
+        where: {
+          status: "ACTIVE",
+          endDate: { lt: now },
+        },
+        data: { status: "EXPIRED" },
+      }),
+      expireUnpaidOrders(now),
+    ]);
 
     return NextResponse.json({
       ok: true,
       executedAt: now.toISOString(),
       expiredMemberships: expiredMemberships.count,
-      releasedBookings: releasedBookings.count,
-      expiredPayments: expiredPayments.count,
-      abandonedCheckouts: abandonedCheckouts.count,
+      ...unpaid,
     });
   } catch (err) {
     return handleApiError(err);

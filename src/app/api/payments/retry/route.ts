@@ -103,8 +103,8 @@ export async function POST(req: Request) {
           // The retry gave the booking a fresh hold before Midtrans failed; put the old one back.
           ...(reference.referenceType === "TRAINER_BOOKING"
             ? [
-                prisma.trainerBooking.update({
-                  where: { id: reference.trainerBookingId },
+                prisma.trainerBooking.updateMany({
+                  where: { id: reference.trainerBookingId, status: "PENDING_PAYMENT" },
                   data: { holdExpiresAt: previousHold },
                 }),
               ]

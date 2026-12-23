@@ -15,6 +15,7 @@ import { isMembershipCurrentlyActive } from "@/lib/membership";
 import { NOTICE_DAYS, memberNotices } from "@/lib/member-notices";
 import { BOOKING_PAGE_SIZE, clampPage, pageCountFor } from "@/lib/pagination";
 import { isCashRequestOpen } from "@/lib/payment/cash-status";
+import { expireUnpaidOrders } from "@/lib/payment/expire";
 import { prisma } from "@/lib/prisma";
 import {
   formatJakartaDateTime,
@@ -54,10 +55,11 @@ export default async function DashboardPage({
   const minMonth = getTodayJakartaDateStr(user.createdAt).slice(0, 7);
   const monthStr = pickMonth(resolvedSearch.bulan, minMonth, currentMonth);
 
-  const bookingPageCount = pageCountFor(
-    await prisma.trainerBooking.count({ where: { memberId: user.id } }),
-    BOOKING_PAGE_SIZE
-  );
+  const [bookingCount] = await Promise.all([
+    prisma.trainerBooking.count({ where: { memberId: user.id } }),
+    expireUnpaidOrders(now, user.id),
+  ]);
+  const bookingPageCount = pageCountFor(bookingCount, BOOKING_PAGE_SIZE);
   const bookingPage = clampPage(resolvedSearch.bookingPage, bookingPageCount);
 
   const noticeSince = new Date(now.getTime() - NOTICE_DAYS * 86_400_000);
@@ -139,17 +141,18 @@ export default async function DashboardPage({
     now,
   });
 
-  // Orders the member is still paying for. Expired orders stop polling even before the daily cron runs.
+  // Orders the member is still paying for.
   const isUnpaidOpen = (p: { status: string; expiresAt: Date | null } | undefined) =>
     p?.status === "UNPAID" && p.expiresAt !== null && p.expiresAt > now;
-  const openOrderIds = [
-    ...memberships
-      .filter((m) => m.status === "PENDING" && isUnpaidOpen(m.payments[0]))
-      .map((m) => m.payments[0].orderId),
-    ...watchedBookings
-      .filter((b) => b.status === "PENDING_PAYMENT" && isUnpaidOpen(b.payments[0]))
-      .map((b) => b.payments[0].orderId),
-  ];
+  const openPayments = [
+    ...memberships.filter((m) => m.status === "PENDING" && isUnpaidOpen(m.payments[0])),
+    ...watchedBookings.filter((b) => b.status === "PENDING_PAYMENT" && isUnpaidOpen(b.payments[0])),
+  ].map((x) => x.payments[0]);
+  const openOrderIds = openPayments.map((p) => p.orderId);
+  // Sent as time left, not as a clock time, so a wrong clock on the member's device does not matter.
+  const nextExpiryMs = openPayments.length
+    ? Math.min(...openPayments.map((p) => p.expiresAt!.getTime())) - now.getTime()
+    : null;
   const recentPaidOrderIds = recentlyPaidOrderIds(
     [...memberships.map((m) => m.payments[0]), ...watchedBookings.map((b) => b.payments[0])],
     now
@@ -346,12 +349,13 @@ export default async function DashboardPage({
                 : null,
           }))}
           preselectedTrainerId={resolvedSearch.trainer}
+          hasMembership={Boolean(activeMembership)}
           page={bookingPage}
           pageCount={bookingPageCount}
         />
 
         <MidtransSnapScript />
-        <PaymentWatcher orderIds={openOrderIds} recentPaidOrderIds={recentPaidOrderIds} />
+        <PaymentWatcher orderIds={openOrderIds} recentPaidOrderIds={recentPaidOrderIds} nextExpiryMs={nextExpiryMs} />
 
         <AttendanceCalendar
           month={monthStr}

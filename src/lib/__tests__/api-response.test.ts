@@ -13,10 +13,12 @@ afterEach(() => {
 });
 
 describe("handleApiError", () => {
-  it("answers a body that is not valid JSON with 400", () => {
+  it("answers a body that is not valid JSON with 400, and logs it in case it came from a gateway", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const res = handleApiError(new SyntaxError("Unexpected end of JSON input"));
 
     expect(res.status).toBe(400);
+    expect(log).toHaveBeenCalledOnce();
   });
 
   it("answers an id that is not a UUID with 404, since no row can match it", async () => {

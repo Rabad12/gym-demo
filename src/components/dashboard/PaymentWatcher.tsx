@@ -32,9 +32,12 @@ const seenKey = (orderId: string) => `pay-notified:${orderId}`;
 export function PaymentWatcher({
   orderIds,
   recentPaidOrderIds,
+  nextExpiryMs,
 }: {
   orderIds: string[];
   recentPaidOrderIds: string[];
+  /** Time until the first open order runs out; null when nothing is open. */
+  nextExpiryMs: number | null;
 }) {
   const router = useRouter();
   const [paidOrderId, setPaidOrderId] = useState<string | null>(null);
@@ -77,6 +80,13 @@ export function PaymentWatcher({
 
     return stop;
   }, [key, recentKey, router]);
+
+  // Loading the dashboard cancels orders whose time is up, so reload once it is.
+  useEffect(() => {
+    if (nextExpiryMs === null) return;
+    const timer = window.setTimeout(() => router.refresh(), nextExpiryMs + 1_000);
+    return () => window.clearTimeout(timer);
+  }, [nextExpiryMs, router]);
 
   useEffect(() => {
     if (!paidOrderId) return;

@@ -20,15 +20,15 @@ afterEach(() => {
 });
 
 describe("openPayment when Snap has not loaded", () => {
-  it("stays on the page while a client key is configured, and reports an error instead", () => {
+  it("falls back to Midtrans' own page when the script is blocked, so the member can still pay", () => {
     vi.stubEnv("NEXT_PUBLIC_MIDTRANS_CLIENT_KEY", "SB-Mid-client-test");
     const assign = stubWindow(undefined);
     const onOutcome = vi.fn();
 
     openPayment(checkout, onOutcome);
 
-    expect(assign).not.toHaveBeenCalled();
-    expect(onOutcome).toHaveBeenCalledWith("error");
+    expect(assign).toHaveBeenCalledWith(checkout.redirectUrl);
+    expect(onOutcome).not.toHaveBeenCalled();
   });
 
   it("uses Midtrans' own page when no client key is configured at all", () => {

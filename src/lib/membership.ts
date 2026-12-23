@@ -1,4 +1,4 @@
-import type { MembershipStatus } from "@prisma/client";
+import type { MembershipStatus, Prisma } from "@prisma/client";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -21,6 +21,15 @@ export function isMembershipCurrentlyActive(
     membership.startDate.getTime() <= now.getTime() &&
     membership.endDate.getTime() >= now.getTime()
   );
+}
+
+/** The same rule as isMembershipCurrentlyActive, as a database filter. */
+export function activeMembershipWhere(now: Date) {
+  return {
+    status: "ACTIVE",
+    startDate: { lte: now },
+    endDate: { gte: now },
+  } satisfies Prisma.UserMembershipWhereInput;
 }
 
 /**

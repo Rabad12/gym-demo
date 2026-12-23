@@ -48,6 +48,7 @@ const postTimeOff = scheduleRoute.POST;
 const deleteTimeOff = (scheduleRoute as { DELETE?: (req: Request) => Promise<Response> }).DELETE!;
 const bulkSchedule = (await import("@/app/api/trainers/schedule/bulk/route")).PUT;
 const retry = (await import("@/app/api/payments/retry/route")).POST;
+const { manualCode } = await import("@/lib/qr-code");
 const createBooking = (await import("@/app/api/bookings/route")).POST;
 const { getJakartaDayOfWeek, getTodayJakartaDateStr, parseJakartaDateTime } = await import("@/lib/timezone");
 
@@ -97,6 +98,22 @@ describe("check-in rules", () => {
     expect(res.status).toBe(403);
     expect((await res.json()).reason).toBe("MEMBERSHIP_EXPIRED");
     expect(db.attendance.create.mock.calls[0][0].data.status).toBe("DENIED");
+  });
+});
+
+describe("check-in with a typed code", () => {
+  beforeEach(() => {
+    actor.role = "ADMIN";
+  });
+
+  it("finds the member behind the code, and uses the code itself as the one-time id", async () => {
+    const code = manualCode("member-1");
+    db.userMembership.findMany.mockResolvedValue([
+      { userId: "member-1", status: "ACTIVE", startDate: new Date(Date.now() - DAY), endDate: new Date(Date.now() + DAY), plan: {} },
+    ]);
+    const res = await checkIn(json({ token: ` ${code.toLowerCase()} ` }));
+    expect(res.status).toBe(200);
+    expect(db.attendance.create.mock.calls[0][0].data.qrJti).toBe(`code:${code}`);
   });
 });
 
@@ -211,6 +228,7 @@ describe("booking create", () => {
 
   beforeEach(() => {
     actor.id = "member-1";
+    db.userMembership.findFirst.mockResolvedValue({ id: "m-1" });
     db.trainerProfile.findUnique.mockResolvedValue({
       id: TRAINER,
       userId: "trainer-user",
@@ -219,6 +237,20 @@ describe("booking create", () => {
       user: { fullName: "Budi" },
       schedules: [0, 1, 2, 3, 4, 5, 6].map((d) => ({ dayOfWeek: d, startTime: "06:00", endTime: "22:00" })),
       timeOffs: [],
+    });
+  });
+
+  it("refuses someone without a membership that is active right now", async () => {
+    db.userMembership.findFirst.mockResolvedValue(null);
+    const res = await createBooking(json(body));
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toContain("membership aktif");
+    expect(db.trainerBooking.create).not.toHaveBeenCalled();
+    expect(db.userMembership.findFirst.mock.calls[0][0].where).toEqual({
+      userId: "member-1",
+      status: "ACTIVE",
+      startDate: { lte: expect.any(Date) },
+      endDate: { gte: expect.any(Date) },
     });
   });
 

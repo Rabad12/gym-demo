@@ -59,12 +59,10 @@ export function MembershipSection({
 
   function handleOutcome(outcome: SnapOutcome) {
     setFeedback({ type: outcome === "error" ? "error" : "info", text: snapOutcomeMessage(outcome) });
-    if (outcome === "close" || outcome === "error") {
-      window.snap?.hide?.();
-      setEmbedToken(null);
-      router.refresh();
-    }
-    if (outcome === "success" || outcome === "pending") router.refresh();
+    window.snap?.hide?.();
+    setEmbedToken(null);
+    if (outcome === "success" || outcome === "pending") setPayingPlanId(null);
+    router.refresh();
   }
 
   async function handleCash(busyKey: string, url: string, init: RequestInit, okText: string) {
@@ -135,6 +133,7 @@ export function MembershipSection({
 
   async function handleRetry(membershipId: string) {
     setBusyId(membershipId);
+    setEmbedToken(null); // the popup replaces a panel that is still open
     setFeedback(null);
     try {
       const res = await fetch("/api/payments/retry", {
@@ -195,7 +194,7 @@ export function MembershipSection({
   }
 
   return (
-    <div className="space-y-6">
+    <div id="beli-membership" className="scroll-mt-24 space-y-6">
       {feedback && (
         <div
           role={feedback.type === "error" ? "alert" : "status"}

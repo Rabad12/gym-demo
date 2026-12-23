@@ -16,7 +16,8 @@ export async function cancelOnlinePayment(userId: string, paymentId: string, now
   if (!payment || payment.paymentMethod === "CASH") throw new ClientError("Pembayaran tidak ditemukan.", 404);
 
   const isStillOpen = payment.status === "UNPAID" && payment.expiresAt !== null && payment.expiresAt > now;
-  const alreadyClosed = payment.status === "EXPIRED" || payment.status === "FAILED";
+  // UNPAID but past its window counts as closed: the row only turns EXPIRED at the next clean-up.
+  const alreadyClosed = !isStillOpen && ["UNPAID", "EXPIRED", "FAILED"].includes(payment.status);
   if (!isStillOpen && !alreadyClosed) {
     throw new ClientError("Pembayaran ini sudah tidak aktif. Muat ulang halaman.", 409);
   }

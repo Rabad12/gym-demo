@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { validateBookingAgainstSchedule } from "@/lib/booking";
 import { BOOKING_HOLD_MINUTES } from "@/lib/env";
 import { ClientError } from "@/lib/errors";
+import { activeMembershipWhere } from "@/lib/membership";
 import { newOrderId, openCheckout, publicPayment } from "@/lib/payment/checkout";
 import { prisma } from "@/lib/prisma";
 
@@ -21,6 +22,17 @@ export async function POST(req: Request) {
     const body = createBookingSchema.parse(await req.json());
     const sessionStart = new Date(body.sessionStart);
     const sessionEnd = new Date(body.sessionEnd);
+
+    const membership = await prisma.userMembership.findFirst({
+      where: { userId: member.id, ...activeMembershipWhere(new Date()) },
+      select: { id: true },
+    });
+    if (!membership) {
+      return NextResponse.json(
+        { error: "Kamu perlu membership aktif untuk booking trainer. Beli paket dulu." },
+        { status: 403 }
+      );
+    }
 
     const trainer = await prisma.trainerProfile.findUnique({
       where: { id: body.trainerId },

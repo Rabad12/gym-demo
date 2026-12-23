@@ -4,7 +4,7 @@ const PREVIOUS_HOLD = new Date(Date.now() + 5 * 60 * 1000);
 const BOOKING_ID = "11111111-1111-4111-8111-111111111111";
 
 const db = {
-  trainerBooking: { findFirst: vi.fn(), update: vi.fn() },
+  trainerBooking: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   userMembership: { findFirst: vi.fn() },
   payment: { updateMany: vi.fn(), update: vi.fn() },
   $transaction: vi.fn(),
@@ -71,9 +71,10 @@ describe("POST /api/payments/retry when Midtrans fails", () => {
       where: { id: "p1", status: "UNPAID" },
       data: { status: "FAILED" },
     });
-    const restored = db.trainerBooking.update.mock.calls.some(
-      ([arg]) => arg.data.holdExpiresAt === PREVIOUS_HOLD
-    );
-    expect(restored).toBe(true);
+    // Only while still waiting: a cancelled booking's empty hold marks a cancel by a person.
+    expect(db.trainerBooking.updateMany).toHaveBeenCalledWith({
+      where: { id: BOOKING_ID, status: "PENDING_PAYMENT" },
+      data: { holdExpiresAt: PREVIOUS_HOLD },
+    });
   });
 });

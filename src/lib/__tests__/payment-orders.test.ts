@@ -192,7 +192,7 @@ describe("cron expiry", () => {
 
     expect(res.status).toBe(200);
     expect(db.payment.updateMany).toHaveBeenCalledWith({
-      where: { status: "UNPAID", expiresAt: { lt: expect.any(Date) } },
+      where: { status: "UNPAID", expiresAt: { lte: expect.any(Date) } },
       data: { status: "EXPIRED" },
     });
   });

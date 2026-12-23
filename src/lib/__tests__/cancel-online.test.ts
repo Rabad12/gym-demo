@@ -94,6 +94,23 @@ describe("cancelOnlinePayment", () => {
     });
   });
 
+  it("cancels when the payment window passed but the row still says UNPAID", async () => {
+    db.payment.findFirst.mockResolvedValue({
+      orderId: "MEM-1",
+      paymentMethod: null,
+      status: "UNPAID",
+      expiresAt: new Date("2026-12-17T07:00:00Z"),
+      userMembershipId: "mem-1",
+    });
+
+    await cancelOnlinePayment("user-1", PAYMENT_ID, NOW);
+
+    expect(cancelMidtransOrder).not.toHaveBeenCalled();
+    expect(db.userMembership.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: "CANCELLED" } })
+    );
+  });
+
   it("keeps the order open when Midtrans refuses to void it", async () => {
     cancelMidtransOrder.mockResolvedValue(false);
 

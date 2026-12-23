@@ -30,8 +30,9 @@ export function handleApiError(err: unknown): NextResponse {
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2023") {
     return NextResponse.json({ error: "Data tidak ditemukan." }, { status: 404 });
   }
-  // A body that is not valid JSON comes from the client.
+  // Usually the client's body is not valid JSON. Logged, because a gateway answering with HTML looks the same.
   if (err instanceof SyntaxError) {
+    console.error("[api]", err);
     return NextResponse.json({ error: "Data yang dikirim tidak valid." }, { status: 400 });
   }
   // PostgreSQL exclusion constraint violation (23P01) -> slot conflict

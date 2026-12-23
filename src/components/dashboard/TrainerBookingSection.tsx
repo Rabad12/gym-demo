@@ -52,12 +52,14 @@ export function TrainerBookingSection({
   trainers,
   bookings,
   preselectedTrainerId,
+  hasMembership,
   page,
   pageCount,
 }: {
   trainers: TrainerOption[];
   bookings: BookingItem[];
   preselectedTrainerId?: string;
+  hasMembership: boolean;
   page: number;
   pageCount: number;
 }) {
@@ -87,8 +89,8 @@ export function TrainerBookingSection({
 
   // Link dari landing (/dashboard?trainer=...) langsung membuka popup booking.
   useEffect(() => {
-    if (preselectedTrainerId) dialogRef.current?.showModal();
-  }, [preselectedTrainerId]);
+    if (preselectedTrainerId && hasMembership) dialogRef.current?.showModal();
+  }, [preselectedTrainerId, hasMembership]);
 
   function openBooking(id: string) {
     setTrainerId(id);
@@ -169,6 +171,31 @@ export function TrainerBookingSection({
       setFeedback({
         type: "error",
         text: err instanceof Error ? err.message : "Gagal melakukan booking.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleContinuePayment(bookingId: string) {
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/payments/retry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ referenceType: "TRAINER_BOOKING", referenceId: bookingId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Gagal membuka pembayaran.");
+      openPayment(data.checkout, (outcome) => {
+        setFeedback({ type: outcome === "error" ? "error" : "info", text: snapOutcomeMessage(outcome) });
+        router.refresh();
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Gagal membuka pembayaran.",
       });
     } finally {
       setSubmitting(false);
@@ -277,6 +304,15 @@ export function TrainerBookingSection({
           Pilih trainer, lalu tentukan tanggal dan slot jam (WIB). Database otomatis menolak pemesanan ganda di jam yang sama.
         </p>
 
+        {!hasMembership && (
+          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            Booking trainer hanya untuk member dengan membership aktif.{" "}
+            <a href="#beli-membership" className="font-semibold underline">
+              Beli paket dulu
+            </a>
+          </p>
+        )}
+
         {feedbackView}
 
         <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -311,8 +347,12 @@ export function TrainerBookingSection({
                 </p>
               </div>
               <div className="border-t border-slate-100 px-5 py-4">
-                <Button className="w-full bg-[#111312] text-[#F6F7F6] hover:bg-[#242826]" onClick={() => openBooking(t.id)}>
-                  Booking Sesi
+                <Button
+                  className="w-full bg-[#111312] text-[#F6F7F6] hover:bg-[#242826]"
+                  disabled={!hasMembership}
+                  onClick={() => openBooking(t.id)}
+                >
+                  {hasMembership ? "Booking Sesi" : "Perlu membership aktif"}
                 </Button>
               </div>
             </div>
@@ -463,13 +503,12 @@ export function TrainerBookingSection({
               embedToken={embedToken}
               onEmbedOutcome={(outcome) => {
                 setFeedback({ type: outcome === "error" ? "error" : "info", text: snapOutcomeMessage(outcome) });
-                if (outcome === "close" || outcome === "error") {
-                  window.snap?.hide?.();
-                  setEmbedToken(null);
-                  setSelectedSlot(null);
-                  router.refresh();
-                }
-                if (outcome === "success" || outcome === "pending") router.refresh();
+                window.snap?.hide?.();
+                setEmbedToken(null);
+                setSelectedSlot(null);
+                // The dialog would cover the "Pembayaran berhasil" notice.
+                if (outcome === "success" || outcome === "pending") dialogRef.current?.close();
+                router.refresh();
               }}
               onCloseEmbed={() => {
                 window.snap?.hide?.();
@@ -543,6 +582,11 @@ export function TrainerBookingSection({
                         Simulasi Lunas
                       </Button>
                     )}
+                  {b.status === "PENDING_PAYMENT" && (
+                    <Button disabled={submitting} onClick={() => void handleContinuePayment(b.id)}>
+                      Lanjut Bayar
+                    </Button>
+                  )}
                   {b.status === "PENDING_PAYMENT" && b.latestOrderId && (
                     <CheckPaymentButton orderId={b.latestOrderId} />
                   )}

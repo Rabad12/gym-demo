@@ -65,6 +65,8 @@ export function payWithSnap(
   embedId?: string
 ): boolean {
   if (!window.snap) return false;
+  // Snap allows one open payment at a time and throws on a second one.
+  window.snap.hide?.();
   const options: SnapOptions = {
     onSuccess: () => onOutcome("success"),
     onPending: () => onOutcome("pending"),
@@ -83,11 +85,5 @@ export function payWithSnap(
 export function openPayment(checkout: CheckoutInfo | undefined, onOutcome: (outcome: SnapOutcome) => void): void {
   const token = snapTokenForCheckout(checkout);
   if (token && payWithSnap(token, onOutcome)) return;
-  // A client key is configured but Snap is not loaded (e.g. the dev server started before the key was added).
-  // Leaving the page here would send the member to Midtrans and back to the top of the dashboard.
-  if (token && process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY) {
-    onOutcome("error");
-    return;
-  }
   if (checkout?.redirectUrl) window.location.assign(checkout.redirectUrl); // same tab: popups after an await are blocked on mobile
 }
