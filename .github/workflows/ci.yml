@@ -68,13 +68,8 @@ jobs:
         with:
           node-version: 22
       - run: npm i -g vercel@69.8.0
-      - run: vercel pull --yes --environment=production --token=$VERCEL_TOKEN
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      - run: vercel build --prod --token=$VERCEL_TOKEN
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      - run: vercel deploy --prebuilt --prod --token=$VERCEL_TOKEN
+      # Build on Vercel, not here: `vercel pull` returns Secret values as "[SENSITIVE]", which broke every page.
+      - run: vercel deploy --yes --prod --token=$VERCEL_TOKEN
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
@@ -92,12 +87,7 @@ jobs:
         with:
           node-version: 22
       - run: npm i -g vercel@69.8.0
-      - run: vercel pull --yes --environment=preview --token=$VERCEL_TOKEN
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      - run: vercel build --token=$VERCEL_TOKEN
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      - run: vercel deploy --prebuilt --token=$VERCEL_TOKEN
+      # Build on Vercel, not here: `vercel pull` returns Secret values as "[SENSITIVE]", which broke every page.
+      - run: vercel deploy --yes --token=$VERCEL_TOKEN
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
